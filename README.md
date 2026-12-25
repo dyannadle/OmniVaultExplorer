@@ -14,7 +14,8 @@ Modern Android file explorer built with **Kotlin**, **Jetpack Compose**, and **M
 - **Navigation & Power Tools** — Multi-tab browsing, clickable breadcrumbs, smart Back button (`BackHandler`), Bookmarks & Recent Files, List/Grid view with LRU thumbnails, category filter chips, expandable Quick-Add FAB, Batch Rename with live preview, Folder Properties/recursive size, Text/Code Editor, Hex Viewer, In-App Video Player, ZIP Manager, Storage Analyzer + SHA-256 duplicate finder, Checksum verification, and APK Manager/extractor.
 
 ## Download APK
-Download **`OmniVaultExplorer-v2.apk`** from the [Releases](../../releases) page.
+- **[Download OmniVaultExplorer-v2.apk (15 MB)](https://github.com/dyannadle/OmniVaultExplorer/raw/main/releases/OmniVaultExplorer-v2.apk)**
+- Or view file page: [releases/OmniVaultExplorer-v2.apk](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v2.apk)
 
 ## Setup
 1. Install `OmniVaultExplorer-v2.apk`.
