@@ -56,6 +56,7 @@ fun CastToDeviceDialog(
     val devices by discovery.devices.collectAsState()
     val isScanning by discovery.isScanning.collectAsState()
     val scanStatus by discovery.scanStatus.collectAsState()
+    val scanDebugLog by discovery.scanDebugLog.collectAsState()
     val castSession by discovery.castSession.collectAsState()
     val scope = rememberCoroutineScope()
     var manualIp by remember { mutableStateOf("") }
@@ -64,6 +65,10 @@ fun CastToDeviceDialog(
 
     val mediaTitle = titleOverride ?: file?.name ?: "Media"
     val netStatus = remember(isScanning) { FileUtils.getNetworkStatus(context) }
+    val subnetHint = remember(netStatus.primaryIp) {
+        val p = netStatus.primaryIp?.substringBeforeLast('.') ?: "192.168.0"
+        "Add TV/device IP (e.g. $p.x)"
+    }
 
     LaunchedEffect(Unit) {
         if (devices.isEmpty() && !isScanning) {
@@ -138,7 +143,12 @@ fun CastToDeviceDialog(
                         } else {
                             Icon(Icons.Default.Radar, null, tint = AccentGreen, modifier = Modifier.size(16.dp))
                         }
-                        Text(scanStatus, fontSize = 12.sp, color = TextSecondary, maxLines = 2)
+                        Column {
+                            Text(scanStatus, fontSize = 12.sp, color = TextSecondary, maxLines = 2)
+                            if (scanDebugLog.isNotBlank()) {
+                                Text(scanDebugLog, fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = AccentCyan.copy(alpha = 0.8f), maxLines = 2)
+                            }
+                        }
                     }
                     OutlinedButton(
                         enabled = !isScanning,
@@ -249,7 +259,7 @@ fun CastToDeviceDialog(
                     OutlinedTextField(
                         value = manualIp,
                         onValueChange = { manualIp = it },
-                        placeholder = { Text("Add TV/device IP (e.g. 192.168.1.45)", fontSize = 12.sp) },
+                        placeholder = { Text(subnetHint, fontSize = 12.sp) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )

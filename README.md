@@ -1,6 +1,12 @@
-# OmniVault Explorer (v3.0.0)
+# OmniVault Explorer (v3.1.0)
 
 Modern Android file explorer built with **Kotlin**, **Jetpack Compose**, and **Material 3**.
+
+## What's New in v3.1.0
+- **Direct Google Cast V2 (Port 8009)** — Pure-Kotlin Cast V2 client launches Google's Default Media Receiver (`CC1AD845`) directly on **Android TV, Google TV, and Chromecast** with zero apps needed on the TV!
+- **Fixed Wi-Fi & Android TV Discovery** — Explicitly binds SSDP/mDNS/TCP probes to the Wi-Fi interface (fixes dual Wi-Fi + LTE phones), serializes Android NSD resolution (API 34+ `ServiceInfoCallback`), adds raw mDNS PTR queries (`224.0.0.251:5353`), detects Android TV Remote (`6466`), Cast TLS (`8009`/`8443`), ADB (`5555`), AirPlay (`7000`), Roku, Samsung, LG, SMB, FTP, SSH, and routers with live scan diagnostics.
+- **Cast from `Android/data` & `Android/obb`** — Tokenized `/api/cast-stage?token=...` HTTP endpoint lets staged `Android/data`, SD, and USB files cast directly to TVs.
+- **Hardened `Android/data` Delete + Space Reclaim** — Multi-strategy deletion (`File.delete`, `rm -f`, `unlink`, `chmod u+w`, `/sdcard`, `/mnt/user/0`, `mv` to `/data/local/tmp`, and root `su` `/data/media/0/` fallback). When an OEM ROM strictly blocks `unlink()`, shows the full untruncated diagnostic dialog with **Copy Error**, **System Files**, and **Truncate to 0 B (Reclaim Space)**.
 
 ## What's New in v3.0.0
 - **Crash-Safe Video & Audio Player** — Fixed app crashes during large (4 GB+) video streaming and playback:
@@ -8,8 +14,8 @@ Modern Android file explorer built with **Kotlin**, **Jetpack Compose**, and **M
   - Custom in-app Video Player with `FileProvider` URI, error fallback banner, ±10s seek, scrubber, speed control (`0.75x`–`2x`), external player (VLC/MX) launcher, and built-in **Cast to TV** button
   - New in-app **Audio Player** with seek, skip, and Cast to TV
   - Crash log writer viewable inside **Tools → Device Info**
-- **Same-Network Device Discovery & Direct TV Cast (Zero-Touch Playback)** — Automatically scans your Wi-Fi via **SSDP/UPnP/DLNA**, **mDNS/NSD** (`_omnivault._tcp.`, `_googlecast._tcp.`, `_airplay._tcp.`), **ARP + LAN subnet probing**, and manual IP entry:
-  - Play videos, audio, and photos **directly on DLNA/UPnP Smart TVs** (Samsung/LG/Sony/Android TV/Kodi/VLC) without touching the TV remote
+- **Same-Network Device Discovery & Direct TV Cast (Zero-Touch Playback)** — Automatically scans your Wi-Fi via **SSDP/UPnP/DLNA**, **mDNS/NSD** (`_omnivault._tcp.`, `_googlecast._tcp.`, `_androidtvremote2._tcp.`, `_airplay._tcp.`), **ARP + LAN subnet probing**, and manual IP entry:
+  - Play videos, audio, and photos **directly on Android TV / Chromecast & DLNA/UPnP Smart TVs** without touching the TV remote
   - Full remote playback bar on your phone: Play/Pause, Seek slider, Volume, Mute, Stop
   - **OmniVault-to-OmniVault Direct Play** (`/api/remote/play`) & **Remote File Browser** to browse, stream, and download all local files from another phone/TV/PC running OmniVault on the same Wi-Fi
   - Smart network diagnostics banner (detects Wi-Fi vs Hotspot vs Mobile Data only) + `WifiLock`/`WakeLock` for uninterrupted streaming
@@ -23,16 +29,16 @@ Modern Android file explorer built with **Kotlin**, **Jetpack Compose**, and **M
 
 ## Core Features
 - **Full Shared Storage & Hidden Files** — Internal storage, SD cards, USB OTG, `.dotfiles`, `.nomedia`, and `.thumbnails`
-- **`Android/data` & `Android/obb` via Shizuku (No Root)** — Browse, copy, move, rename, search, edit text files, preview media, Recycle Bin, and permanent delete with `rm -rf` fallback
+- **`Android/data` & `Android/obb` via Shizuku (No Root)** — Browse, copy, move, rename, search, edit text files, preview media, Recycle Bin, and permanent delete with multi-strategy fallbacks
 - **TV Local Host & Live Phone ↔ TV Link Sync** — Embedded HTTP/1.1 server with TV-remote-friendly dark UI, mDNS broadcast, QR code, PIN lock, uploads, and two-way link/clipboard sync
 - **Deleted Files & Recovery Hub** — Recycle Bin (local + Shizuku), Android 11+ MediaStore Trash, and residual/cache/thumbnail deep scanner
 
 ## Download APK
-- **[Download OmniVaultExplorer-v3.apk](https://github.com/dyannadle/OmniVaultExplorer/raw/main/releases/OmniVaultExplorer-v3.apk)**
-- Previous release: [OmniVaultExplorer-v2.apk](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v2.apk)
+- **[Download OmniVaultExplorer-v3.1.apk](https://github.com/dyannadle/OmniVaultExplorer/raw/main/releases/OmniVaultExplorer-v3.1.apk)** (updates cleanly over v3.0.0)
+- Previous releases: [v3.0.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.apk) • [v2.0.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v2.apk)
 
 ## Setup
-1. Install `OmniVaultExplorer-v3.apk`.
+1. Install `OmniVaultExplorer-v3.1.apk`.
 2. Open the **Access** tab and grant **All Files Access**.
 3. For `Android/data`, `Android/obb`, and **no-root system APK uninstalling**: enable **Developer Options → Wireless debugging**, install & start **Shizuku**, then tap **Authorize Shizuku**.
 4. For **direct TV playback & remote file browsing**: connect both phone and TV/device to the **same Wi-Fi network** (or Hotspot), open **TV Share → Scan**, and tap **Play on TV** on any video in **Files**.

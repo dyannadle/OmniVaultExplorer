@@ -68,20 +68,69 @@ class ShizukuFileService : IShizukuFileService.Stub() {
         val target = File(path)
         if (!target.exists()) return "OK"
 
-        // 1. Try Java File API first
+        // 1. Direct Java File API
         try {
-            if (target.isFile && target.delete()) return "OK"
-            if (target.isDirectory && target.deleteRecursively()) return "OK"
+            if (target.isFile && target.delete() && !target.exists()) return "OK"
+            if (target.isDirectory && target.deleteRecursively() && !target.exists()) return "OK"
         } catch (_: Throwable) {
         }
 
-        // 2. Fallback to shell rm -rf (handles special chars/timestamps/subdirs better on Android 13-17)
-        val (code, output) = shellExec("rm -rf -- '${escapeShell(path)}'")
-        if (!target.exists()) return "OK"
-        if (code == 0 && !target.exists()) return "OK"
+        val isFile = target.isFile
+        val esc = escapeShell(path)
+        val parentEsc = target.parent?.let { escapeShell(it) } ?: ""
 
-        val msg = output.trim().ifBlank { "OS denied deletion (exit $code)" }
-        return msg
+        // 2. Build alternative path views (FUSE/bind mounts behave differently across OEM ROMs)
+        val altPaths = linkedSetOf(path)
+        if (path.startsWith("/storage/emulated/0/")) {
+            val rel = path.removePrefix("/storage/emulated/0/")
+            altPaths.add("/sdcard/$rel")
+            altPaths.add("/mnt/user/0/emulated/0/$rel")
+        }
+
+        val errors = mutableListOf<String>()
+
+        // 3. Try chmod u+w + rm -f / rm -rf / unlink across mount paths
+        for (candidate in altPaths) {
+            val cEsc = escapeShell(candidate)
+            val cmds = if (isFile) {
+                listOf(
+                    "rm -f '$cEsc'",
+                    "unlink '$cEsc'",
+                    "chmod u+w '$cEsc' 2>/dev/null; rm -f '$cEsc'",
+                    "rm -rf -- '$cEsc'"
+                )
+            } else {
+                listOf(
+                    "rm -rf -- '$cEsc'",
+                    "chmod -R u+w '$cEsc' 2>/dev/null; rm -rf -- '$cEsc'"
+                )
+            }
+            for (cmd in cmds) {
+                val (code, out) = shellExec(cmd)
+                if (!target.exists()) return "OK"
+                if (code == 0 && !File(candidate).exists()) return "OK"
+                if (out.isNotBlank() && errors.size < 2) {
+                    errors.add(out.trim())
+                }
+            }
+        }
+
+        // 4. Try moving out to shell-writable /data/local/tmp then deleting
+        if (parentEsc.isNotBlank()) {
+            val tmpName = "/data/local/tmp/.ov_del_${System.currentTimeMillis()}"
+            shellExec("chmod u+w '$parentEsc' 2>/dev/null; mv -f '$esc' '$tmpName' && rm -rf '$tmpName'")
+            if (!target.exists()) return "OK"
+        }
+
+        // 5. Fallback: return clear full diagnostic (no truncation of reason!)
+        val (_, lsInfo) = shellExec("ls -ld '$esc' 2>&1")
+        val (_, idInfo) = shellExec("id")
+        val reason = errors.firstOrNull()?.take(220) ?: "OS blocked unlink/delete"
+        return buildString {
+            append(reason)
+            append("\n[uid: ").append(idInfo.trim().take(100)).append(']')
+            if (lsInfo.isNotBlank()) append("\n[entry: ").append(lsInfo.trim().take(160)).append(']')
+        }
     }
 
     override fun rename(oldPath: String, newPath: String): Boolean {

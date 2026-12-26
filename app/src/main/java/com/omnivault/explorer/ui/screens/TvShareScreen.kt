@@ -54,6 +54,7 @@ fun TvShareScreen() {
     val devices by discovery.devices.collectAsState()
     val isScanning by discovery.isScanning.collectAsState()
     val scanStatus by discovery.scanStatus.collectAsState()
+    val scanDebugLog by discovery.scanDebugLog.collectAsState()
     val castSession by discovery.castSession.collectAsState()
     val scope = rememberCoroutineScope()
 
@@ -181,6 +182,9 @@ fun TvShareScreen() {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Devices on Same Network (${devices.size})", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = AccentCyan)
                             Text(scanStatus, fontSize = 11.sp, color = TextSecondary)
+                            if (scanDebugLog.isNotBlank()) {
+                                Text(scanDebugLog, fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = AccentCyan.copy(alpha = 0.85f), maxLines = 2)
+                            }
                         }
                         Button(
                             enabled = !isScanning,
@@ -251,7 +255,10 @@ fun TvShareScreen() {
                         OutlinedTextField(
                             value = manualIp,
                             onValueChange = { manualIp = it },
-                            placeholder = { Text("Add TV/Phone IP (192.168.1.x)", fontSize = 12.sp) },
+                            placeholder = {
+                                val p = netStatus.primaryIp?.substringBeforeLast('.') ?: "192.168.0"
+                                Text("Add TV/Phone IP (e.g. $p.x)", fontSize = 12.sp)
+                            },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )

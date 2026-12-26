@@ -43,7 +43,7 @@ class ShizukuBridge(private val context: Context) {
             ComponentName(context.packageName, ShizukuFileService::class.java.name)
         )
             .daemon(false)
-            .processNameSuffix("shizuku_file_service_v3")
+            .processNameSuffix("shizuku_file_service_v4")
             .debuggable(BuildConfig.DEBUG)
             .version(BuildConfig.VERSION_CODE)
     }

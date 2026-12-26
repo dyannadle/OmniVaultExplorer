@@ -203,7 +203,7 @@ class LocalTvHttpServer(
                 return
             }
 
-            val authorized = isAuthorized(headers, queryParams)
+            val authorized = pathPart == "/api/cast-stage" || isAuthorized(headers, queryParams)
             if (!authorized) {
                 if (pathPart.startsWith("/api/")) {
                     sendJson(output, 401, """{"error":"PIN required"}""")
@@ -308,6 +308,17 @@ class LocalTvHttpServer(
                     val arr = JSONArray()
                     list.forEach { arr.put(it) }
                     sendJson(output, 200, arr.toString())
+                }
+
+                pathPart == "/api/cast-stage" && (method == "GET" || method == "HEAD") -> {
+                    val token = queryParams["token"] ?: ""
+                    val target = TvServerService.resolveStagedFile(token)
+                    if (target == null || !target.exists() || !target.isFile) {
+                        sendText(output, 404, "Staged cast file not found")
+                        return
+                    }
+                    reportActivity("Casting ${target.name} to $remoteIp")
+                    serveFileWithRange(output, target, headers["range"], download = false, headOnly = method == "HEAD")
                 }
 
                 pathPart == "/api/file" && (method == "GET" || method == "HEAD") -> {

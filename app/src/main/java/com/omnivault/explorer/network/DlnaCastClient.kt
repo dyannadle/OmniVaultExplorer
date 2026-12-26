@@ -409,36 +409,52 @@ object DlnaCastClient {
         }
     }
 
-    /** Probes Chromecast / Google TV / Android TV DIAL info (port 8008). */
+    /** Probes Chromecast / Google TV / Android TV DIAL info (HTTP port 8008 or HTTPS port 8443). */
     suspend fun probeDialCastDevice(ip: String): NetworkDevice? = withContext(Dispatchers.IO) {
-        return@withContext try {
-            val conn = (URL("http://$ip:8008/setup/eureka_info?params=name,device_info").openConnection() as HttpURLConnection).apply {
-                connectTimeout = 900
-                readTimeout = 1000
-            }
-            if (conn.responseCode !in 200..299) {
+        val urls = listOf(
+            "http://$ip:8008/setup/eureka_info?params=name,device_info",
+            "https://$ip:8443/setup/eureka_info?params=name,device_info"
+        )
+        for (url in urls) {
+            try {
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 1000
+                    readTimeout = 1200
+                    if (this is javax.net.ssl.HttpsURLConnection) {
+                        val trustAll = arrayOf<javax.net.ssl.TrustManager>(object : javax.net.ssl.X509TrustManager {
+                            override fun checkClientTrusted(c: Array<out java.security.cert.X509Certificate>?, t: String?) {}
+                            override fun checkServerTrusted(c: Array<out java.security.cert.X509Certificate>?, t: String?) {}
+                            override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = emptyArray()
+                        })
+                        val ctx = javax.net.ssl.SSLContext.getInstance("TLS").apply { init(null, trustAll, java.security.SecureRandom()) }
+                        sslSocketFactory = ctx.socketFactory
+                        hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
+                    }
+                }
+                if (conn.responseCode !in 200..299) {
+                    conn.disconnect()
+                    continue
+                }
+                val text = conn.inputStream.bufferedReader().readText()
                 conn.disconnect()
-                return@withContext null
+                val obj = JSONObject(text)
+                val name = obj.optString("name", "Android TV ($ip)")
+                val model = obj.optJSONObject("device_info")?.optString("model_name", "").orEmpty()
+                return@withContext NetworkDevice(
+                    id = "cast:$ip",
+                    name = name,
+                    ip = ip,
+                    port = 8009,
+                    type = NetworkDeviceType.CAST_DEVICE,
+                    model = model,
+                    dialAppUrl = "http://$ip:8008/apps",
+                    supportsDirectPlay = true,
+                    discoverySource = "Google Cast / Android TV"
+                )
+            } catch (_: Throwable) {
             }
-            val text = conn.inputStream.bufferedReader().readText()
-            conn.disconnect()
-            val obj = JSONObject(text)
-            val name = obj.optString("name", "Cast TV ($ip)")
-            val model = obj.optJSONObject("device_info")?.optString("model_name", "").orEmpty()
-            NetworkDevice(
-                id = "cast:$ip",
-                name = name,
-                ip = ip,
-                port = 8008,
-                type = NetworkDeviceType.CAST_DEVICE,
-                model = model,
-                dialAppUrl = "http://$ip:8008/apps",
-                supportsDirectPlay = false,
-                discoverySource = "Google Cast/DIAL"
-            )
-        } catch (_: Throwable) {
-            null
         }
+        null
     }
 
     /** Probes Samsung Tizen Smart TV REST endpoint (port 8001). */

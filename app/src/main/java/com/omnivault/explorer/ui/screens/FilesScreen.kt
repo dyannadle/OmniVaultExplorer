@@ -128,6 +128,7 @@ fun FilesScreen(
     var audioViewTarget by remember { mutableStateOf<Pair<File, String?>?>(null) }
     var castFileTarget by remember { mutableStateOf<Pair<File, String?>?>(null) }
     var apkInspectTarget by remember { mutableStateOf<File?>(null) }
+    var deleteFailureInfo by remember { mutableStateOf<Pair<FileEntry?, String>?>(null) }
     var checksumTarget by remember { mutableStateOf<Pair<FileEntry, File?>?>(null) }
     var statsEntry by remember { mutableStateOf<FileEntry?>(null) }
     var zipViewFile by remember { mutableStateOf<File?>(null) }
@@ -217,20 +218,22 @@ fun FilesScreen(
             isBusyMessage = "Deleting ${targets.size} item(s)..."
             var okCount = 0
             var lastError = ""
+            var failedEntry: FileEntry? = null
             for (item in targets) {
                 val (ok, err) = repo.deleteWithDetail(item)
-                if (ok) okCount++ else lastError = err
+                if (ok) okCount++ else {
+                    lastError = err
+                    failedEntry = item
+                }
             }
             isBusyMessage = null
             selectedPaths = emptySet()
-            val msg = if (okCount == targets.size) {
-                "Deleted $okCount item(s) permanently"
-            } else if (okCount > 0) {
-                "Deleted $okCount/${targets.size}. Error: $lastError"
+            if (okCount == targets.size) {
+                Toast.makeText(context, "Deleted $okCount item(s) permanently", Toast.LENGTH_SHORT).show()
             } else {
-                "Delete failed: $lastError"
+                val header = if (okCount > 0) "Deleted $okCount/${targets.size}.\n\n" else ""
+                deleteFailureInfo = failedEntry to "${header}$lastError"
             }
-            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
             refreshTick++
         }
     }
@@ -1025,6 +1028,65 @@ fun FilesScreen(
     audioViewTarget?.let { (f, title) -> AudioPlayerDialog(file = f, titleOverride = title) { audioViewTarget = null } }
     castFileTarget?.let { (f, title) -> CastToDeviceDialog(file = f, titleOverride = title, onDismiss = { castFileTarget = null }) }
     apkInspectTarget?.let { apk -> ApkInspectorDialog(apkFile = apk, onDone = { refreshTick++ }, onDismiss = { apkInspectTarget = null }) }
+    deleteFailureInfo?.let { (failedEntry, details) ->
+        AlertDialog(
+            onDismissRequest = { deleteFailureInfo = null },
+            containerColor = SurfaceCard,
+            title = { Text("Delete Blocked by Android", color = AccentRose, fontSize = 17.sp) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    failedEntry?.let {
+                        Text(it.name, fontWeight = FontWeight.Bold, color = TextPrimary, fontSize = 13.sp)
+                    }
+                    Text(
+                        details,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        color = AccentAmber,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(BgDeep, RoundedCornerShape(10.dp))
+                            .padding(10.dp)
+                    )
+                    Text(
+                        "On some Android 14–16 OEM ROMs (OxygenOS/ColorOS/OneUI), even Shizuku (uid=2000) can be denied unlink() inside another app's Android/data folder. You can try reclaiming space by truncating the file to 0 B, open System Files, or delete from inside the source app (e.g. Telegram X).",
+                        fontSize = 11.sp,
+                        color = TextSecondary
+                    )
+                    if (failedEntry != null && !failedEntry.isDirectory) {
+                        Button(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentAmber, contentColor = BgDeep),
+                            onClick = {
+                                val target = failedEntry
+                                deleteFailureInfo = null
+                                scope.launch {
+                                    isBusyMessage = "Truncating ${target.name} to 0 B..."
+                                    val (ok, msg) = repo.truncateFileToZero(target)
+                                    isBusyMessage = null
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                    if (ok) refreshTick++
+                                }
+                            }
+                        ) { Text("Truncate to 0 B (Reclaim Space)", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { FileUtils.copyToClipboard(context, "Delete Error", details) }) {
+                        Text("Copy Error", fontSize = 12.sp)
+                    }
+                    TextButton(onClick = { FileUtils.openSystemDocumentsUi(context) }) {
+                        Text("System Files", fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { deleteFailureInfo = null }) { Text("Close") }
+            }
+        )
+    }
     checksumTarget?.let { (entry, local) -> ChecksumsDialog(entry, local) { checksumTarget = null } }
     statsEntry?.let { entry -> PathStatsDialog(entry) { statsEntry = null } }
     zipViewFile?.let { f ->

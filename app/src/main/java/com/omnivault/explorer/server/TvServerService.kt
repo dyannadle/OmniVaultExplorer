@@ -329,7 +329,11 @@ class TvServerService : Service() {
             }
         }
 
-        /** Ensures TV server is started and builds a direct HTTP stream URL for any local file. */
+        private val stagedFiles = java.util.concurrent.ConcurrentHashMap<String, File>()
+
+        fun resolveStagedFile(token: String): File? = if (token.isBlank()) null else stagedFiles[token]
+
+        /** Ensures TV server is started and builds a direct HTTP stream URL for ANY local or staged file (including Android/data). */
         suspend fun ensureStartedAndBuildFileUrl(context: Context, file: File): String? {
             val current = _state.value
             val rootPath = current.rootPath.ifBlank { Environment.getExternalStorageDirectory().absolutePath }
@@ -342,7 +346,7 @@ class TvServerService : Service() {
                     allowUpload = current.allowUpload,
                     rootPath = rootPath
                 )
-                repeat(20) {
+                repeat(25) {
                     if (_state.value.isRunning) return@repeat
                     delay(100)
                 }
@@ -353,11 +357,17 @@ class TvServerService : Service() {
             val ip = net.primaryIp ?: active.ipAddresses.firstOrNull() ?: return null
             val canonicalRoot = runCatching { File(active.rootPath).canonicalPath }.getOrDefault(active.rootPath)
             val canonicalFile = runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
-            if (!canonicalFile.startsWith(canonicalRoot)) return null
-            val rel = canonicalFile.removePrefix(canonicalRoot).trimStart('/')
-            val encoded = URLEncoder.encode(rel, "UTF-8").replace("+", "%20")
-            val pinPart = if (active.pinEnabled && active.pinCode.isNotBlank()) "&pin=${URLEncoder.encode(active.pinCode, "UTF-8")}" else ""
-            return "http://$ip:${active.port}/api/file?path=$encoded$pinPart"
+            return if (canonicalFile.startsWith("$canonicalRoot/")) {
+                val rel = canonicalFile.removePrefix(canonicalRoot).trimStart('/')
+                val encoded = URLEncoder.encode(rel, "UTF-8").replace("+", "%20")
+                val pinPart = if (active.pinEnabled && active.pinCode.isNotBlank()) "&pin=${URLEncoder.encode(active.pinCode, "UTF-8")}" else ""
+                "http://$ip:${active.port}/api/file?path=$encoded$pinPart"
+            } else {
+                // File is in Shizuku cache (from Android/data or Android/obb) or SD/USB — expose via unguessable cast token
+                val token = java.util.UUID.randomUUID().toString().replace("-", "")
+                stagedFiles[token] = file
+                "http://$ip:${active.port}/api/cast-stage?token=$token"
+            }
         }
     }
 }

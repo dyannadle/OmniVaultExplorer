@@ -246,10 +246,33 @@ class StorageRepository(
 
     suspend fun deleteWithDetail(entry: FileEntry): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         if (entry.source == FileSource.SHIZUKU || FileUtils.isRestrictedAndroidDataPath(entry.path)) {
-            if (!shizukuBridge.isConnected()) {
-                return@withContext false to "Shizuku not connected"
+            var shizukuErr = "Shizuku not connected"
+            if (shizukuBridge.isConnected()) {
+                val (ok, err) = shizukuBridge.deleteWithDetail(entry.path)
+                if (ok) return@withContext true to "OK"
+                shizukuErr = err
             }
-            return@withContext shizukuBridge.deleteWithDetail(entry.path)
+            // Fallback to root (su) including /data/media/0/ direct path if rooted!
+            if (isRootAvailable()) {
+                val esc = entry.path.replace("'", "'\\''")
+                val dataMediaPath = if (entry.path.startsWith("/storage/emulated/0/")) {
+                    "/data/media/0/" + entry.path.removePrefix("/storage/emulated/0/")
+                } else null
+                val dmEsc = dataMediaPath?.replace("'", "'\\''")
+                val rootCmd = buildString {
+                    append("rm -rf -- '$esc' 2>&1")
+                    if (dmEsc != null) append("; rm -rf -- '$dmEsc' 2>&1")
+                }
+                try {
+                    val proc = ProcessBuilder("su", "-c", rootCmd).redirectErrorStream(true).start()
+                    val out = proc.inputStream.bufferedReader().readText().trim()
+                    val code = proc.waitFor()
+                    if (code == 0 || !File(entry.path).exists()) return@withContext true to "OK"
+                    return@withContext false to "Shizuku: $shizukuErr\nRoot: $out"
+                } catch (_: Throwable) {
+                }
+            }
+            return@withContext false to shizukuErr
         }
         if (entry.source == FileSource.ROOT || (FileUtils.isRootSystemPath(entry.path) && isRootAvailable())) {
             val escaped = entry.path.replace("'", "'\\''")
@@ -279,6 +302,32 @@ class StorageRepository(
             if (ok || !f.exists()) true to "OK" else false to "Permission denied by Android"
         } catch (t: Throwable) {
             false to (t.message ?: "Delete failed")
+        }
+    }
+
+    /** Reclaims disk space by truncating a file to 0 bytes when an OEM ROM blocks unlink() inside Android/data. */
+    suspend fun truncateFileToZero(entry: FileEntry): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val esc = entry.path.replace("'", "'\\''")
+        if (shizukuBridge.isConnected()) {
+            val (code, out) = shizukuBridge.execCommand(": > '$esc' 2>&1 || truncate -s 0 '$esc' 2>&1")
+            if (code == 0) return@withContext true to "Truncated ${entry.name} to 0 B (space reclaimed!)"
+            if (isRootAvailable()) {
+                val proc = runCatching {
+                    ProcessBuilder("su", "-c", ": > '$esc' 2>&1 || truncate -s 0 '$esc' 2>&1").redirectErrorStream(true).start()
+                }.getOrNull()
+                if (proc != null) {
+                    val rOut = proc.inputStream.bufferedReader().readText().trim()
+                    if (proc.waitFor() == 0) return@withContext true to "Truncated ${entry.name} to 0 B via Root!"
+                    return@withContext false to "Shizuku: $out\nRoot: $rOut"
+                }
+            }
+            return@withContext false to out.ifBlank { "Could not truncate file" }
+        }
+        return@withContext try {
+            java.io.RandomAccessFile(entry.path, "rw").use { it.setLength(0L) }
+            true to "Truncated ${entry.name} to 0 B"
+        } catch (t: Throwable) {
+            false to (t.message ?: "Truncate failed")
         }
     }
 
