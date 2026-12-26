@@ -363,6 +363,52 @@ object FileUtils {
         )
     }
 
+    fun isPrivateLanIp(ip: String): Boolean {
+        val clean = ip.trim().substringBefore(':')
+        val parts = clean.split('.').mapNotNull { it.toIntOrNull() }
+        if (parts.size != 4 || parts.any { it !in 0..255 }) return false
+        return parts[0] == 10 ||
+            (parts[0] == 192 && parts[1] == 168) ||
+            (parts[0] == 172 && parts[1] in 16..31)
+    }
+
+    @Suppress("DEPRECATION")
+    fun getWifiDetails(context: Context): WifiDetailInfo {
+        return try {
+            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager
+            val info = wm?.connectionInfo
+            val dhcp = wm?.dhcpInfo
+            val freq = info?.frequency ?: 0
+            val band = when {
+                freq in 2400..2500 -> "2.4 GHz"
+                freq in 4900..5900 -> "5 GHz"
+                freq in 5925..7125 -> "6 GHz"
+                else -> "Unknown"
+            }
+            val gw = dhcp?.gateway?.takeIf { it != 0 }?.let { g ->
+                "${g and 0xff}.${(g shr 8) and 0xff}.${(g shr 16) and 0xff}.${(g shr 24) and 0xff}"
+            }
+            WifiDetailInfo(
+                frequencyMhz = freq,
+                bandLabel = band,
+                linkSpeedMbps = info?.linkSpeed ?: 0,
+                rssiDbm = info?.rssi ?: 0,
+                gatewayIp = gw
+            )
+        } catch (_: Throwable) {
+            WifiDetailInfo()
+        }
+    }
+
+    fun openUrlInBrowser(context: Context, url: String) {
+        try {
+            val normalized = if (url.startsWith("http://", true) || url.startsWith("https://", true)) url else "http://$url"
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(normalized)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Throwable) {
+            Toast.makeText(context, "Could not open $url", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun getSafeUriForFile(context: Context, file: File): Uri {
         return try {
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)

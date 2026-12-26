@@ -55,6 +55,7 @@ fun TvShareScreen() {
     val isScanning by discovery.isScanning.collectAsState()
     val scanStatus by discovery.scanStatus.collectAsState()
     val scanDebugLog by discovery.scanDebugLog.collectAsState()
+    val possibleApIsolation by discovery.possibleApIsolation.collectAsState()
     val castSession by discovery.castSession.collectAsState()
     val scope = rememberCoroutineScope()
 
@@ -62,17 +63,23 @@ fun TvShareScreen() {
     var pinEnabled by remember { mutableStateOf(tvState.pinEnabled) }
     var pinCode by remember { mutableStateOf(tvState.pinCode.ifBlank { "1234" }) }
     var allowUpload by remember { mutableStateOf(tvState.allowUpload) }
+    val primaryRoot = remember { android.os.Environment.getExternalStorageDirectory().absolutePath }
+    var selectedRootPath by remember { mutableStateOf(tvState.rootPath.ifBlank { primaryRoot }) }
     var linkDraft by remember { mutableStateOf("") }
     var manualIp by remember { mutableStateOf("") }
     var netStatus by remember { mutableStateOf(FileUtils.getNetworkStatus(context)) }
+    var wifiDetails by remember { mutableStateOf(FileUtils.getWifiDetails(context)) }
 
     var browsePeerDevice by remember { mutableStateOf<NetworkDevice?>(null) }
     var castLinkItem by remember { mutableStateOf<SharedLinkItem?>(null) }
     var remoteStreamVideo by remember { mutableStateOf<Pair<String, String>?>(null) }
     var remoteStreamAudio by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var diagnoseIp by remember { mutableStateOf<String?>(null) }
+    var qrContent by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         netStatus = FileUtils.getNetworkStatus(context)
+        wifiDetails = FileUtils.getWifiDetails(context)
         if (netStatus.warning == null && devices.isEmpty() && !isScanning) {
             discovery.startScan()
         }
@@ -95,14 +102,28 @@ fun TvShareScreen() {
             Column {
                 Text("TV Cast, Devices & Local Host", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                 Text(
-                    "Discover TVs & devices on the same Wi-Fi, cast videos directly without touching the TV, browse peer files, or host your phone's storage.",
+                    "Find TVs & devices on your Wi-Fi, cast videos directly, browse peer files, or host your phone's storage for any TV browser.",
                     fontSize = 12.sp,
                     color = TextSecondary
                 )
             }
         }
 
-        // Network diagnostics banner
+        // Step-by-step instructions card
+        item {
+            com.omnivault.explorer.ui.components.CollapsibleGuideCard(
+                title = "How to Connect Your TV (Read First)",
+                bullets = listOf(
+                    "1. Find your TV's Local IP (NOT public ISP IP)" to "On your TV go to Settings → Network & Internet → your Wi-Fi. Look for an IP starting with 192.168.x.x (for example 192.168.0.5).",
+                    "2. Direct Cast vs TV Browser" to "Green 'DIRECT PLAY' devices play straight from Files → Play on TV. Any other TV can open http://<phone-ip>:8080 in its browser (tap Start Host below).",
+                    "3. Router Blocking Devices?" to "If ONLY your Wi-Fi Router (192.168.0.1) responds, turn OFF 'AP Isolation / Client Isolation' in router settings, put phone & TV on the same band (2.4 GHz or 5 GHz), OR connect the TV to your phone's Mobile Hotspot.",
+                    "4. Why clicking 'Router' won't cast" to "A Wi-Fi router cannot play videos — tap 'Admin' on it to open router settings, or tap 'Diagnose' on any IP to test which TV ports are open."
+                ),
+                initiallyExpanded = false
+            )
+        }
+
+        // Network diagnostics banner (with Wi-Fi band, speed, signal & gateway!)
         item {
             val ok = netStatus.warning == null
             Surface(
@@ -132,19 +153,69 @@ fun TvShareScreen() {
                             fontSize = 13.sp,
                             color = if (ok) AccentGreen else AccentAmber
                         )
+                        if (ok && wifiDetails.frequencyMhz > 0) {
+                            Text(
+                                "Band: ${wifiDetails.bandLabel} • ${wifiDetails.linkSpeedMbps} Mbps • ${wifiDetails.rssiDbm} dBm" +
+                                    (wifiDetails.gatewayIp?.let { " • Router: $it" } ?: ""),
+                                fontSize = 10.sp,
+                                color = AccentCyan
+                            )
+                        }
                         Text(
-                            netStatus.warning ?: "Same-network TV casting and file browsing are ready.",
+                            netStatus.warning ?: "Both phone & TV must be on the same Wi-Fi & same subnet (e.g. 192.168.0.x).",
                             fontSize = 11.sp,
                             color = TextSecondary
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        TextButton(onClick = { netStatus = FileUtils.getNetworkStatus(context) }, contentPadding = PaddingValues(4.dp)) {
+                        TextButton(onClick = {
+                            netStatus = FileUtils.getNetworkStatus(context)
+                            wifiDetails = FileUtils.getWifiDetails(context)
+                        }, contentPadding = PaddingValues(4.dp)) {
                             Text("Recheck", fontSize = 11.sp, color = AccentCyan)
                         }
                         if (!ok) {
                             TextButton(onClick = { FileUtils.openWifiSettings(context) }, contentPadding = PaddingValues(4.dp)) {
                                 Text("Wi-Fi", fontSize = 11.sp, color = AccentAmber)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // AP / Client Isolation Alert Card when only router responds!
+        if (possibleApIsolation && !isScanning && netStatus.warning == null) {
+            item {
+                val gw = wifiDetails.gatewayIp ?: "192.168.0.1"
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = AccentRose.copy(alpha = 0.1f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, AccentRose.copy(alpha = 0.55f))
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Default.WarningAmber, null, tint = AccentRose, modifier = Modifier.size(20.dp))
+                            Text("Router Isolation Likely Blocking Your TV", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = AccentRose)
+                        }
+                        Text(
+                            "Your phone can reach the router ($gw), but NO TV or other device answered. On D-Link / TP-Link / Jio / Airtel routers:\n" +
+                                "1) Open Router Admin ($gw) → Wireless / Wi-Fi settings\n" +
+                                "2) Turn OFF 'AP Isolation' / 'Client Isolation' / 'Multi-User Isolation'\n" +
+                                "3) Connect phone & TV to the same band (both 2.4 GHz or both 5 GHz)\n" +
+                                "4) Fast bypass: Turn ON phone Mobile Hotspot & connect your TV to it!",
+                            fontSize = 11.sp,
+                            color = TextSecondary
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { FileUtils.openUrlInBrowser(context, "http://$gw") }) {
+                                Text("Open Router ($gw)", fontSize = 11.sp)
+                            }
+                            OutlinedButton(onClick = {
+                                val p = netStatus.primaryIp?.substringBeforeLast('.') ?: "192.168.0"
+                                diagnoseIp = "$p.5"
+                            }) {
+                                Text("Diagnose TV IP", fontSize = 11.sp)
                             }
                         }
                     }
@@ -190,6 +261,7 @@ fun TvShareScreen() {
                             enabled = !isScanning,
                             onClick = {
                                 netStatus = FileUtils.getNetworkStatus(context)
+                                wifiDetails = FileUtils.getWifiDetails(context)
                                 discovery.startScan()
                             },
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
@@ -212,7 +284,7 @@ fun TvShareScreen() {
                                 .padding(14.dp)
                         ) {
                             Text(
-                                "No devices detected yet.\n• Make sure both phone & TV are on the same Wi-Fi (not mobile data).\n• Smart TVs supporting DLNA/UPnP or devices running OmniVault can play directly without touching the TV.\n• If your router blocks discovery, enter the TV's IP below.",
+                                "No devices detected yet. Tap Scan above or enter your TV's local 192.168.x.x IP below to test reachability.",
                                 fontSize = 11.sp,
                                 color = TextSecondary
                             )
@@ -220,13 +292,15 @@ fun TvShareScreen() {
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             devices.forEach { dev ->
+                                val label = when {
+                                    dev.supportsBrowseFiles -> "Browse"
+                                    dev.supportsDirectPlay -> "Ready"
+                                    dev.type == com.omnivault.explorer.core.NetworkDeviceType.ROUTER -> "Admin"
+                                    else -> "Diagnose"
+                                }
                                 NetworkDeviceRow(
                                     device = dev,
-                                    actionLabel = when {
-                                        dev.supportsBrowseFiles -> "Browse"
-                                        dev.supportsDirectPlay -> "Cast Info"
-                                        else -> "Cast"
-                                    },
+                                    actionLabel = label,
                                     onActionClick = {
                                         when {
                                             dev.supportsBrowseFiles -> browsePeerDevice = dev
@@ -235,7 +309,9 @@ fun TvShareScreen() {
                                                 "Ready! Open any video in Files tab and tap 'Play on TV' to play directly on ${dev.name}.",
                                                 Toast.LENGTH_LONG
                                             ).show()
-                                            else -> FileUtils.openCastSettings(context)
+                                            dev.type == com.omnivault.explorer.core.NetworkDeviceType.ROUTER ->
+                                                FileUtils.openUrlInBrowser(context, "http://${dev.ip}")
+                                            else -> diagnoseIp = dev.ip
                                         }
                                     },
                                     onBrowseClick = if (dev.supportsBrowseFiles) {
@@ -246,7 +322,7 @@ fun TvShareScreen() {
                         }
                     }
 
-                    // Manual IP add
+                    // Manual IP add with public IP guard!
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -257,7 +333,7 @@ fun TvShareScreen() {
                             onValueChange = { manualIp = it },
                             placeholder = {
                                 val p = netStatus.primaryIp?.substringBeforeLast('.') ?: "192.168.0"
-                                Text("Add TV/Phone IP (e.g. $p.x)", fontSize = 12.sp)
+                                Text("Add TV local IP (e.g. $p.5)", fontSize = 12.sp)
                             },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
@@ -268,12 +344,8 @@ fun TvShareScreen() {
                                 val raw = manualIp.trim()
                                 manualIp = ""
                                 scope.launch {
-                                    val dev = discovery.addDeviceByIp(raw)
-                                    Toast.makeText(
-                                        context,
-                                        if (dev != null) "Added ${dev.name}" else "Invalid IP",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    val (_, msg) = discovery.addDeviceByIp(raw)
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                 }
                             }
                         ) { Text("Add") }
@@ -283,14 +355,22 @@ fun TvShareScreen() {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        TextButton(onClick = {
+                            val p = netStatus.primaryIp?.substringBeforeLast('.') ?: "192.168.0"
+                            diagnoseIp = "$p.5"
+                        }) {
+                            Icon(Icons.Default.NetworkCheck, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Ping / Port Check", fontSize = 11.sp)
+                        }
                         TextButton(onClick = { FileUtils.openCastSettings(context) }) {
                             Icon(Icons.Default.CastConnected, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("System Screen Cast", fontSize = 11.sp)
+                            Text("System Cast", fontSize = 11.sp)
                         }
                         if (devices.isNotEmpty()) {
                             TextButton(onClick = { discovery.clearDevices() }) {
-                                Text("Clear List", fontSize = 11.sp, color = TextSecondary)
+                                Text("Clear", fontSize = 11.sp, color = TextSecondary)
                             }
                         }
                     }
@@ -344,7 +424,8 @@ fun TvShareScreen() {
                                         port = port,
                                         pinEnabled = pinEnabled,
                                         pinCode = pinCode.ifBlank { "1234" },
-                                        allowUpload = allowUpload
+                                        allowUpload = allowUpload,
+                                        rootPath = selectedRootPath
                                     )
                                 }
                             }
@@ -460,6 +541,27 @@ fun TvShareScreen() {
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth()
                         )
+                    }
+                    Text("Shared Folder (visible on TV browser):", fontSize = 11.sp, color = TextSecondary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val choices = listOf(
+                            "All" to primaryRoot,
+                            "Movies" to "$primaryRoot/Movies",
+                            "Download" to "$primaryRoot/Download",
+                            "DCIM" to "$primaryRoot/DCIM"
+                        )
+                        choices.forEach { (label, path) ->
+                            val active = selectedRootPath == path
+                            FilterChip(
+                                selected = active,
+                                enabled = !tvState.isRunning,
+                                onClick = { selectedRootPath = path },
+                                label = { Text(label, fontSize = 10.sp) }
+                            )
+                        }
                     }
                 }
             }
@@ -594,6 +696,14 @@ fun TvShareScreen() {
 
     remoteStreamAudio?.let { (url, title) ->
         AudioPlayerDialog(urlOverride = url, titleOverride = title) { remoteStreamAudio = null }
+    }
+
+    diagnoseIp?.let { ip ->
+        com.omnivault.explorer.ui.components.DeviceDiagnosticDialog(initialIp = ip) { diagnoseIp = null }
+    }
+
+    qrContent?.let { content ->
+        com.omnivault.explorer.ui.components.QrGeneratorDialog(initialContent = content) { qrContent = null }
     }
 }
 

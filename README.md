@@ -1,6 +1,13 @@
-# OmniVault Explorer (v3.1.0)
+# OmniVault Explorer (v3.2.0)
 
 Modern Android file explorer built with **Kotlin**, **Jetpack Compose**, and **Material 3**.
+
+## What's New in v3.2.0
+- **Fixed Cast Redirect Bug & Router Detection** — Wi-Fi routers (e.g. `192.168.0.1`) are now tagged as `ROUTER` with an **Admin** button instead of a misleading `Cast` button. Manually added public/ISP IPs (like `103.x.x.x`) are flagged immediately, and unreachable IPs open **Diagnostics** instead of redirecting to Google Cast / Smart Connect.
+- **Automatic AP / Client Isolation Detector + Diagnostics** — Detects when only your router answers on Wi-Fi and displays exact D-Link / TP-Link / Jio / Airtel router fix steps + live **Ping & 10-Port Scanner** + Wi-Fi band (`2.4 GHz` vs `5 GHz`), speed, signal dBm, and gateway IP.
+- **TV Browser Auto-Play Push & Live Search** — Tap **Push to TV Browser (Auto-Play)** on any video to pop open full-screen playback automatically inside an open TV browser tab (`/api/tv/now-playing`), plus live file filtering and **New Folder** creation right from the TV browser!
+- **AES-256-GCM Encrypted File Vault** — Password-lock/encrypt any private file (`.ovault`, PBKDF2-HMAC-SHA256 + AES-256-GCM) from **Files → Encrypt (AES-256 Vault)** and decrypt anytime in **Tools → Vault**.
+- **Built-In Guides, QR Generator & Custom Host Folder** — Collapsible **"How to use"** guides across TV Share, System/Root APKs, Vault, and File Manager (`?` icon in header); custom QR code generator for links/stream URLs/text; and choose which folder to share on TV (`All`, `Movies`, `Download`, `DCIM`).
 
 ## What's New in v3.1.0
 - **Direct Google Cast V2 (Port 8009)** — Pure-Kotlin Cast V2 client launches Google's Default Media Receiver (`CC1AD845`) directly on **Android TV, Google TV, and Chromecast** with zero apps needed on the TV!
@@ -13,7 +20,7 @@ Modern Android file explorer built with **Kotlin**, **Jetpack Compose**, and **M
   - Hardened HTTP 206 streaming (`Broken pipe` / aborted-seek safe, suffix & open ranges, CORS + DLNA headers)
   - Custom in-app Video Player with `FileProvider` URI, error fallback banner, ±10s seek, scrubber, speed control (`0.75x`–`2x`), external player (VLC/MX) launcher, and built-in **Cast to TV** button
   - New in-app **Audio Player** with seek, skip, and Cast to TV
-  - Crash log writer viewable inside **Tools → Device Info**
+  - Crash log writer viewable inside **Tools → Device & Net**
 - **Same-Network Device Discovery & Direct TV Cast (Zero-Touch Playback)** — Automatically scans your Wi-Fi via **SSDP/UPnP/DLNA**, **mDNS/NSD** (`_omnivault._tcp.`, `_googlecast._tcp.`, `_androidtvremote2._tcp.`, `_airplay._tcp.`), **ARP + LAN subnet probing**, and manual IP entry:
   - Play videos, audio, and photos **directly on Android TV / Chromecast & DLNA/UPnP Smart TVs** without touching the TV remote
   - Full remote playback bar on your phone: Play/Pause, Seek slider, Volume, Mute, Stop
@@ -34,11 +41,11 @@ Modern Android file explorer built with **Kotlin**, **Jetpack Compose**, and **M
 - **Deleted Files & Recovery Hub** — Recycle Bin (local + Shizuku), Android 11+ MediaStore Trash, and residual/cache/thumbnail deep scanner
 
 ## Download APK
-- **[Download OmniVaultExplorer-v3.1.apk](https://github.com/dyannadle/OmniVaultExplorer/raw/main/releases/OmniVaultExplorer-v3.1.apk)** (updates cleanly over v3.0.0)
-- Previous releases: [v3.0.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.apk) • [v2.0.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v2.apk)
+- **[Download OmniVaultExplorer-v3.2.apk](https://github.com/dyannadle/OmniVaultExplorer/raw/main/releases/OmniVaultExplorer-v3.2.apk)** (updates cleanly over v3.0 / v3.1)
+- Previous releases: [v3.1.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.1.apk) • [v3.0.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.apk) • [v2.0.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v2.apk)
 
 ## Setup
-1. Install `OmniVaultExplorer-v3.1.apk`.
+1. Install `OmniVaultExplorer-v3.2.apk`.
 2. Open the **Access** tab and grant **All Files Access**.
 3. For `Android/data`, `Android/obb`, and **no-root system APK uninstalling**: enable **Developer Options → Wireless debugging**, install & start **Shizuku**, then tap **Authorize Shizuku**.
 4. For **direct TV playback & remote file browsing**: connect both phone and TV/device to the **same Wi-Fi network** (or Hotspot), open **TV Share → Scan**, and tap **Play on TV** on any video in **Files**.

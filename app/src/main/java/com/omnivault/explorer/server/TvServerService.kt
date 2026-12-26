@@ -331,6 +331,31 @@ class TvServerService : Service() {
 
         private val stagedFiles = java.util.concurrent.ConcurrentHashMap<String, File>()
 
+        @Volatile
+        private var browserNowPlaying: RemotePlayRequest? = null
+
+        fun getBrowserPush(): RemotePlayRequest? = browserNowPlaying
+
+        fun clearBrowserPush() {
+            browserNowPlaying = null
+        }
+
+        suspend fun pushLocalFileToTvBrowser(context: Context, file: File): String? {
+            val url = ensureStartedAndBuildFileUrl(context, file) ?: return null
+            // Use relative path when possible so TV browser works regardless of origin
+            val relPart = if (url.contains("/api/")) url.substring(url.indexOf("/api/")) else url
+            val req = RemotePlayRequest(
+                id = java.util.UUID.randomUUID().toString(),
+                url = relPart,
+                title = file.name,
+                mimeType = FileUtils.getMimeType(file.name),
+                sender = "Phone",
+                timestamp = System.currentTimeMillis()
+            )
+            browserNowPlaying = req
+            return url
+        }
+
         fun resolveStagedFile(token: String): File? = if (token.isBlank()) null else stagedFiles[token]
 
         /** Ensures TV server is started and builds a direct HTTP stream URL for ANY local or staged file (including Android/data). */

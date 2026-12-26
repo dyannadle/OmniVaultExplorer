@@ -248,6 +248,48 @@ class LocalTvHttpServer(
                     sendJson(output, 200, """{"ok":true}""")
                 }
 
+                // Live auto-play push to any open TV browser tab
+                pathPart == "/api/tv/now-playing" && method == "GET" -> {
+                    val np = TvServerService.getBrowserPush()
+                    if (np == null) {
+                        sendJson(output, 200, """{"id":""}""")
+                    } else {
+                        sendJson(
+                            output, 200,
+                            JSONObject().apply {
+                                put("id", np.id)
+                                put("url", np.url)
+                                put("title", np.title)
+                                put("mimeType", np.mimeType)
+                                put("timestamp", np.timestamp)
+                            }.toString()
+                        )
+                    }
+                }
+
+                pathPart == "/api/tv/now-playing" && method == "DELETE" -> {
+                    TvServerService.clearBrowserPush()
+                    sendJson(output, 200, """{"ok":true}""")
+                }
+
+                pathPart == "/api/mkdir" && method == "POST" -> {
+                    if (!allowUpload) {
+                        sendJson(output, 403, """{"error":"Write disabled on phone"}""")
+                        return
+                    }
+                    val body = readBodyBytes(input, contentLength.coerceAtMost(4096)).toString(StandardCharsets.UTF_8)
+                    val obj = runCatching { JSONObject(body) }.getOrNull()
+                    val rel = obj?.optString("path", "").orEmpty()
+                    val folderName = obj?.optString("name", "").orEmpty().replace(Regex("[\\\\/:*?\"<>|]"), "_").trim()
+                    val parent = resolveSafe(rel)
+                    if (parent == null || folderName.isEmpty()) {
+                        sendJson(output, 400, """{"error":"Invalid folder name"}""")
+                        return
+                    }
+                    val ok = runCatching { File(parent, folderName).mkdirs() || File(parent, folderName).exists() }.getOrDefault(false)
+                    sendJson(output, if (ok) 200 else 500, JSONObject().put("ok", ok).toString())
+                }
+
                 // Direct zero-touch playback endpoint for OmniVault-to-OmniVault casting
                 pathPart == "/api/remote/play" && method == "POST" -> {
                     val body = readBodyBytes(input, contentLength.coerceAtMost(64 * 1024)).toString(StandardCharsets.UTF_8)

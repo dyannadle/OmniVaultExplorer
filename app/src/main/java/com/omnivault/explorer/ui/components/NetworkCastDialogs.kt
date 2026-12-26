@@ -62,6 +62,7 @@ fun CastToDeviceDialog(
     var manualIp by remember { mutableStateOf("") }
     var castingDeviceId by remember { mutableStateOf<String?>(null) }
     var statusFeedback by remember { mutableStateOf<String?>(null) }
+    var diagnoseIp by remember { mutableStateOf<String?>(null) }
 
     val mediaTitle = titleOverride ?: file?.name ?: "Media"
     val netStatus = remember(isScanning) { FileUtils.getNetworkStatus(context) }
@@ -211,35 +212,42 @@ fun CastToDeviceDialog(
                     } else {
                         items(devices, key = { it.id }) { dev ->
                             val busy = castingDeviceId == dev.id
+                            val btnLabel = when {
+                                dev.supportsDirectPlay -> "Play Now"
+                                dev.type == NetworkDeviceType.ROUTER -> "Admin"
+                                dev.supportsBrowseFiles -> "Browse"
+                                else -> "Diagnose"
+                            }
                             NetworkDeviceRow(
                                 device = dev,
                                 isBusy = busy,
-                                actionLabel = if (dev.supportsDirectPlay) "Play Now" else "Connect",
+                                actionLabel = btnLabel,
                                 onActionClick = {
-                                    if (dev.supportsDirectPlay && (file != null || urlOverride != null)) {
-                                        castingDeviceId = dev.id
-                                        statusFeedback = "Connecting to ${dev.name}..."
-                                        scope.launch {
-                                            val res = if (file != null) {
-                                                discovery.castFileToDevice(dev, file)
-                                            } else {
-                                                discovery.castUrlToDevice(dev, urlOverride!!, mediaTitle)
+                                    when {
+                                        dev.supportsDirectPlay && (file != null || urlOverride != null) -> {
+                                            castingDeviceId = dev.id
+                                            statusFeedback = "Connecting to ${dev.name}..."
+                                            scope.launch {
+                                                val res = if (file != null) {
+                                                    discovery.castFileToDevice(dev, file)
+                                                } else {
+                                                    discovery.castUrlToDevice(dev, urlOverride!!, mediaTitle)
+                                                }
+                                                castingDeviceId = null
+                                                statusFeedback = res.message
+                                                Toast.makeText(context, res.message, Toast.LENGTH_LONG).show()
                                             }
-                                            castingDeviceId = null
-                                            statusFeedback = res.message
-                                            Toast.makeText(context, res.message, Toast.LENGTH_LONG).show()
                                         }
-                                    } else if (dev.type == NetworkDeviceType.CAST_DEVICE && urlOverride != null &&
-                                        (urlOverride.contains("youtube.com", true) || urlOverride.contains("youtu.be", true))
-                                    ) {
-                                        castingDeviceId = dev.id
-                                        scope.launch {
-                                            val res = discovery.castUrlToDevice(dev, urlOverride, mediaTitle)
-                                            castingDeviceId = null
-                                            statusFeedback = res.message
+                                        dev.type == NetworkDeviceType.ROUTER -> {
+                                            FileUtils.openUrlInBrowser(context, "http://${dev.ip}")
                                         }
-                                    } else {
-                                        FileUtils.openCastSettings(context)
+                                        dev.supportsBrowseFiles && onBrowsePeer != null -> {
+                                            onDismiss()
+                                            onBrowsePeer(dev)
+                                        }
+                                        else -> {
+                                            diagnoseIp = dev.ip
+                                        }
                                     }
                                 },
                                 onBrowseClick = if (dev.supportsBrowseFiles && onBrowsePeer != null) {
@@ -269,10 +277,9 @@ fun CastToDeviceDialog(
                             val ip = manualIp.trim()
                             manualIp = ""
                             scope.launch {
-                                val added = discovery.addDeviceByIp(ip)
-                                if (added != null) {
-                                    statusFeedback = "Added ${added.name} (${added.discoverySource})"
-                                }
+                                val (_, msg) = discovery.addDeviceByIp(ip)
+                                statusFeedback = msg
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                             }
                         }
                     ) { Text("Add") }
@@ -283,15 +290,36 @@ fun CastToDeviceDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (file != null) {
+                        TextButton(onClick = {
+                            scope.launch {
+                                val url = com.omnivault.explorer.server.TvServerService.pushLocalFileToTvBrowser(context, file)
+                                if (url != null) {
+                                    statusFeedback = "Pushed to TV Browser! Keep http://${FileUtils.getNetworkStatus(context).primaryIp}:8080 open on your TV."
+                                    Toast.makeText(context, "Pushed to TV Browser!", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    statusFeedback = "Start TV Server in TV Share tab first."
+                                }
+                            }
+                        }) {
+                            Icon(Icons.Default.OpenInBrowser, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Push to Browser", fontSize = 11.sp)
+                        }
+                    }
                     TextButton(onClick = { FileUtils.openCastSettings(context) }) {
                         Icon(Icons.Default.CastConnected, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("System Screen Cast", fontSize = 12.sp)
+                        Spacer(Modifier.width(4.dp))
+                        Text("System Cast", fontSize = 11.sp)
                     }
                     TextButton(onClick = onDismiss) { Text("Done") }
                 }
             }
         }
+    }
+
+    diagnoseIp?.let { ip ->
+        DeviceDiagnosticDialog(initialIp = ip) { diagnoseIp = null }
     }
 }
 
@@ -308,13 +336,15 @@ fun NetworkDeviceRow(
         NetworkDeviceType.OMNIVAULT_PEER -> Icons.Default.Devices
         NetworkDeviceType.CAST_DEVICE -> Icons.Default.Cast
         NetworkDeviceType.PC_SHARE -> Icons.Default.Computer
-        NetworkDeviceType.UNKNOWN -> Icons.Default.Router
+        NetworkDeviceType.ROUTER -> Icons.Default.Router
+        NetworkDeviceType.UNKNOWN -> Icons.Default.DeviceUnknown
     }
     val accent = when {
         device.supportsDirectPlay -> AccentGreen
         device.supportsBrowseFiles -> AccentCyan
         device.type == NetworkDeviceType.CAST_DEVICE -> AccentViolet
-        else -> AccentAmber
+        device.type == NetworkDeviceType.ROUTER -> AccentAmber
+        else -> TextSecondary
     }
 
     Row(

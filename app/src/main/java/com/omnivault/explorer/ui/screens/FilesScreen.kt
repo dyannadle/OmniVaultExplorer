@@ -120,6 +120,11 @@ fun FilesScreen(
     var batchRenameEntries by remember { mutableStateOf<List<FileEntry>?>(null) }
     var confirmDeleteEntries by remember { mutableStateOf<List<FileEntry>?>(null) }
     var showBookmarks by remember { mutableStateOf(false) }
+    var showHelpGuide by remember { mutableStateOf(false) }
+    var encryptTarget by remember { mutableStateOf<File?>(null) }
+    var encryptPassword by remember { mutableStateOf("") }
+    var encryptDeleteOrig by remember { mutableStateOf(false) }
+    var qrShareText by remember { mutableStateOf<String?>(null) }
 
     var textEditTarget by remember { mutableStateOf<Triple<File, String?, (suspend (File) -> Boolean)? >?>(null) }
     var hexViewTarget by remember { mutableStateOf<Pair<File, String?>?>(null) }
@@ -285,7 +290,10 @@ fun FilesScreen(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { showBookmarks = true }, modifier = Modifier.size(36.dp)) {
+                            IconButton(onClick = { showHelpGuide = true }, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Default.HelpOutline, "Help Guide", tint = AccentCyan, modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(onClick = { showBookmarks = true }, modifier = Modifier.size(34.dp)) {
                                 Icon(
                                     if (isCurrentBookmarked) Icons.Default.Star else Icons.Default.Bookmarks,
                                     "Bookmarks",
@@ -790,6 +798,19 @@ fun FilesScreen(
                                 actionEntry = null
                                 stageEntryForLocalAction(entry) { castFileTarget = it to entry.name }
                             }
+                            ActionRow(Icons.Default.OpenInBrowser, "Push to TV Browser (Auto-Play)", tint = AccentCyan) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { staged ->
+                                    scope.launch {
+                                        val url = TvServerService.pushLocalFileToTvBrowser(context, staged)
+                                        if (url != null) {
+                                            Toast.makeText(context, "Pushed! Will auto-play on your open TV browser.", Toast.LENGTH_LONG).show()
+                                        } else {
+                                            Toast.makeText(context, "Start TV Server in TV Share tab first", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                            }
                             ActionRow(Icons.Default.OndemandVideo, "Open in External Player (VLC / MX)", tint = AccentAmber) {
                                 actionEntry = null
                                 stageEntryForLocalAction(entry) { FileUtils.openExternalVideoPlayer(context, it) }
@@ -870,6 +891,20 @@ fun FilesScreen(
                         ActionRow(Icons.Default.Fingerprint, "Checksums & Verify Hash") {
                             actionEntry = null
                             stageEntryForLocalAction(entry) { checksumTarget = entry to it }
+                        }
+                        ActionRow(Icons.Default.Lock, "Encrypt (AES-256 Vault)", tint = AccentViolet) {
+                            actionEntry = null
+                            stageEntryForLocalAction(entry) { encryptPassword = ""; encryptDeleteOrig = false; encryptTarget = it }
+                        }
+                        ActionRow(Icons.Default.QrCode, "Share Stream URL as QR", tint = AccentCyan) {
+                            val rel = File(entry.path).absolutePath.removePrefix(primaryRoot).trimStart('/')
+                            if (tvState.isRunning && entry.source == FileSource.LOCAL) {
+                                val encoded = URLEncoder.encode(rel, "UTF-8")
+                                qrShareText = "${tvState.url}/api/file?path=$encoded"
+                            } else {
+                                Toast.makeText(context, "Start TV Server in TV Share tab first to generate stream QR", Toast.LENGTH_SHORT).show()
+                            }
+                            actionEntry = null
                         }
                         ActionRow(Icons.Default.Share, "Share file") {
                             actionEntry = null
@@ -1011,6 +1046,57 @@ fun FilesScreen(
         )
     }
 
+    if (showHelpGuide) {
+        FileManagerHelpDialog { showHelpGuide = false }
+    }
+    qrShareText?.let { txt ->
+        QrGeneratorDialog(initialContent = txt, title = "Stream / Share QR Code") { qrShareText = null }
+    }
+    encryptTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { encryptTarget = null },
+            containerColor = SurfaceCard,
+            title = { Text("Encrypt with AES-256 Vault", color = AccentViolet, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(target.name, fontWeight = FontWeight.Bold, color = TextPrimary, fontSize = 13.sp)
+                    Text("Saves encrypted .ovault file to Download/OmniVault_Vault. Decrypt anytime in Tools → Vault.", fontSize = 11.sp, color = TextSecondary)
+                    OutlinedTextField(
+                        value = encryptPassword,
+                        onValueChange = { encryptPassword = it },
+                        label = { Text("Password (min 4 chars)") },
+                        singleLine = true
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text("Delete original after encrypt", fontSize = 12.sp, color = TextPrimary)
+                        Switch(checked = encryptDeleteOrig, onCheckedChange = { encryptDeleteOrig = it })
+                    }
+                }
+            },
+            dismissButton = { TextButton(onClick = { encryptTarget = null }) { Text("Cancel") } },
+            confirmButton = {
+                Button(
+                    enabled = encryptPassword.length >= 4,
+                    onClick = {
+                        val pw = encryptPassword
+                        val del = encryptDeleteOrig
+                        encryptTarget = null
+                        scope.launch {
+                            isBusyMessage = "Encrypting ${target.name}..."
+                            val res = com.omnivault.explorer.tools.FileVaultManager.encryptFile(target, pw, del)
+                            isBusyMessage = null
+                            res.onSuccess {
+                                Toast.makeText(context, "Encrypted to Download/OmniVault_Vault/${it.name}", Toast.LENGTH_LONG).show()
+                                refreshTick++
+                            }.onFailure {
+                                Toast.makeText(context, "Encrypt failed: ${it.message}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                ) { Text("Encrypt") }
+            }
+        )
+    }
     if (showBookmarks) {
         BookmarksSheetDialog(
             currentPath = currentPath,

@@ -65,7 +65,8 @@ fun ToolsScreen(
                 Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Storage", fontSize = 12.sp) })
                 Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Root/System APKs", fontSize = 12.sp) })
                 Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Shell", fontSize = 12.sp) })
-                Tab(selected = selectedTab == 3, onClick = { selectedTab = 3 }, text = { Text("Device Info", fontSize = 12.sp) })
+                Tab(selected = selectedTab == 3, onClick = { selectedTab = 3 }, text = { Text("Vault", fontSize = 12.sp) })
+                Tab(selected = selectedTab == 4, onClick = { selectedTab = 4 }, text = { Text("Device & Net", fontSize = 12.sp) })
             }
         }
 
@@ -73,7 +74,8 @@ fun ToolsScreen(
             0 -> StorageAnalyzerTab()
             1 -> SystemApkManagerTab(onJumpToFolder = onJumpToFolder)
             2 -> ShellConsoleTab()
-            3 -> DeviceInfoTab()
+            3 -> EncryptedVaultTab(onJumpToFolder = onJumpToFolder)
+            4 -> DeviceInfoTab()
         }
     }
 }
@@ -266,6 +268,18 @@ private fun SystemApkManagerTab(onJumpToFolder: ((String) -> Unit)?) {
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+            com.omnivault.explorer.ui.components.CollapsibleGuideCard(
+                title = "How System/Root APK Uninstaller Works",
+                bullets = listOf(
+                    "User 0 Uninstall (Recommended)" to "Removes ANY system bloatware for your user via Shizuku (no root) or Root. Fully reversible with 'Restore / Reinstall'!",
+                    "Hard Remove (Root su only)" to "Backs up the APK to Download/OmniVault_APKs/Backups, attempts partition RW remount, and deletes the APK folder from /system, /product, or /vendor.",
+                    "Freeze vs Uninstall" to "Freezing disables the app cleanly without removing it. Avoid touching red 'CORE' packages (can cause bootloops)."
+                ),
+                initiallyExpanded = false,
+                accent = AccentAmber
+            )
+        }
         // Privilege status banner
         Surface(
             color = when (privilege) {
@@ -745,10 +759,119 @@ private fun ShellConsoleTab() {
 }
 
 @Composable
+private fun EncryptedVaultTab(onJumpToFolder: ((String) -> Unit)?) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var files by remember { mutableStateOf(FileVaultManager.listEncryptedFiles()) }
+    var decryptTarget by remember { mutableStateOf<File?>(null) }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+
+    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            com.omnivault.explorer.ui.components.CollapsibleGuideCard(
+                title = "AES-256-GCM File Vault",
+                bullets = listOf(
+                    "Encrypt any private file" to "In the Files tab, tap any file → 'Encrypt (AES-256 Vault)'. It creates a password-locked .ovault file using PBKDF2-HMAC-SHA256 + AES-256-GCM.",
+                    "Decrypt anytime" to "Tap any .ovault file below and enter your password to restore the original file into Downloads."
+                ),
+                initiallyExpanded = true,
+                accent = AccentViolet
+            )
+        }
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Encrypted Files (${files.size})", fontWeight = FontWeight.Bold, color = AccentCyan, fontSize = 15.sp)
+                Row {
+                    onJumpToFolder?.let { cb ->
+                        TextButton(onClick = { cb(FileVaultManager.getVaultDir().absolutePath) }) { Text("Open Folder", fontSize = 11.sp) }
+                    }
+                    IconButton(onClick = { files = FileVaultManager.listEncryptedFiles() }) {
+                        Icon(Icons.Default.Refresh, "Refresh", tint = AccentCyan)
+                    }
+                }
+            }
+        }
+        if (files.isEmpty()) {
+            item {
+                Text(
+                    "No encrypted files yet. Open any file in the Files tab and choose 'Encrypt (AES-256 Vault)'.",
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(8.dp)
+                )
+            }
+        } else {
+            items(files, key = { it.absolutePath }) { f ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SurfaceCard, RoundedCornerShape(14.dp))
+                        .border(1.dp, AccentViolet.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Lock, null, tint = AccentViolet, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(f.name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${FileUtils.formatBytes(f.length())} • ${FileUtils.formatDate(f.lastModified())}", color = TextSecondary, fontSize = 10.sp)
+                    }
+                    Button(
+                        onClick = { password = ""; decryptTarget = f },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) { Text("Decrypt", fontSize = 11.sp) }
+                    IconButton(onClick = {
+                        runCatching { f.delete() }
+                        files = FileVaultManager.listEncryptedFiles()
+                    }) { Icon(Icons.Default.DeleteOutline, "Delete", tint = AccentRose) }
+                }
+            }
+        }
+    }
+
+    decryptTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { decryptTarget = null },
+            containerColor = SurfaceCard,
+            title = { Text("Decrypt ${target.name}", color = AccentViolet, fontSize = 15.sp) },
+            text = {
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Enter Vault Password") },
+                    singleLine = true
+                )
+            },
+            dismissButton = { TextButton(onClick = { decryptTarget = null }) { Text("Cancel") } },
+            confirmButton = {
+                Button(
+                    enabled = !busy && password.isNotEmpty(),
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            val res = FileVaultManager.decryptFile(target, password)
+                            busy = false
+                            decryptTarget = null
+                            res.onSuccess { out ->
+                                Toast.makeText(context, "Decrypted to Downloads/${out.name}", Toast.LENGTH_LONG).show()
+                            }.onFailure { err ->
+                                Toast.makeText(context, err.message ?: "Decrypt failed", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                ) { Text(if (busy) "..." else "Unlock") }
+            }
+        )
+    }
+}
+
+@Composable
 private fun DeviceInfoTab() {
     val context = LocalContext.current
     val app = OmniVaultApp.instance
     val net = remember { FileUtils.getNetworkStatus(context) }
+    val wifi = remember { FileUtils.getWifiDetails(context) }
     val priv = remember { ApkManager.detectPrivilegeMode() }
     val memInfo = remember {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -764,6 +887,8 @@ private fun DeviceInfoTab() {
         runCatching { StatFs(Environment.getExternalStorageDirectory().absolutePath) }.getOrNull()
     }
     var crashLog by remember { mutableStateOf(app.readLastCrashLog()) }
+    var showDiag by remember { mutableStateOf(false) }
+    var showQr by remember { mutableStateOf(false) }
 
     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -788,11 +913,23 @@ private fun DeviceInfoTab() {
             }
         }
         item {
-            InfoCard("Network") {
+            InfoCard("Network & TV Tools") {
                 InfoRow("Interface", net.interfaceLabel)
                 InfoRow("Primary IP", net.primaryIp ?: "None")
                 InfoRow("All LAN IPs", net.allIps.joinToString(", ").ifBlank { "None" })
-                InfoRow("Wi-Fi Active", if (net.isWifiConnected) "Yes" else "No")
+                if (wifi.frequencyMhz > 0) {
+                    InfoRow("Wi-Fi Band", "${wifi.bandLabel} (${wifi.frequencyMhz} MHz)")
+                    InfoRow("Link Speed", "${wifi.linkSpeedMbps} Mbps • ${wifi.rssiDbm} dBm")
+                    wifi.gatewayIp?.let { InfoRow("Router Gateway", it) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                    OutlinedButton(modifier = Modifier.weight(1f), onClick = { showDiag = true }) {
+                        Text("Ping / Port Scan", fontSize = 11.sp)
+                    }
+                    OutlinedButton(modifier = Modifier.weight(1f), onClick = { showQr = true }) {
+                        Text("QR Generator", fontSize = 11.sp)
+                    }
+                }
             }
         }
         item {
@@ -814,6 +951,17 @@ private fun DeviceInfoTab() {
                 }
             }
         }
+    }
+
+    if (showDiag) {
+        val defIp = (net.primaryIp?.substringBeforeLast('.') ?: "192.168.0") + ".5"
+        com.omnivault.explorer.ui.components.DeviceDiagnosticDialog(initialIp = defIp) { showDiag = false }
+    }
+    if (showQr) {
+        com.omnivault.explorer.ui.components.QrGeneratorDialog(
+            initialContent = net.primaryIp?.let { "http://$it:8080" }.orEmpty(),
+            title = "Custom QR Generator"
+        ) { showQr = false }
     }
 }
 

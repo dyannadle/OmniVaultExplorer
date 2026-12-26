@@ -174,11 +174,36 @@ enum class NetworkDeviceType(val label: String) {
     DLNA_TV("Smart TV (DLNA)"),
     OMNIVAULT_PEER("OmniVault Device"),
     ROKU_TV("Roku TV"),
-    CAST_DEVICE("Google Cast / DIAL"),
+    CAST_DEVICE("Google Cast / Android TV"),
     WEB_TV("Network TV / Box"),
     PC_SHARE("PC / File Server"),
+    ROUTER("Wi-Fi Router"),
     UNKNOWN("LAN Device")
 }
+
+data class PortCheckResult(
+    val port: Int,
+    val label: String,
+    val open: Boolean
+)
+
+data class DeviceDiagnosticReport(
+    val ip: String,
+    val isPrivateLanIp: Boolean,
+    val reachablePing: Boolean,
+    val latencyMs: Long,
+    val ports: List<PortCheckResult>,
+    val summary: String,
+    val advice: String
+)
+
+data class WifiDetailInfo(
+    val frequencyMhz: Int = 0,
+    val bandLabel: String = "Unknown",
+    val linkSpeedMbps: Int = 0,
+    val rssiDbm: Int = 0,
+    val gatewayIp: String? = null
+)
 
 data class NetworkDevice(
     val id: String,

@@ -72,6 +72,9 @@ class NetworkDiscoveryManager(private val context: Context) {
     private val _scanDebugLog = MutableStateFlow("")
     val scanDebugLog: StateFlow<String> = _scanDebugLog.asStateFlow()
 
+    private val _possibleApIsolation = MutableStateFlow(false)
+    val possibleApIsolation: StateFlow<Boolean> = _possibleApIsolation.asStateFlow()
+
     private val _castSession = MutableStateFlow(CastSessionState())
     val castSession: StateFlow<CastSessionState> = _castSession.asStateFlow()
 
@@ -141,8 +144,14 @@ class NetworkDiscoveryManager(private val context: Context) {
                 // Give late NSD callbacks a moment to finish resolving
                 delay(2500)
                 val count = _devices.value.size
+                val nonRouterCount = _devices.value.count { it.type != NetworkDeviceType.ROUTER }
+                val hasRouter = _devices.value.any { it.type == NetworkDeviceType.ROUTER }
+                _possibleApIsolation.value = nonRouterCount == 0 && (hasRouter || _devices.value.isEmpty())
+
                 _scanStatus.value = if (count == 0) {
-                    "No devices answered on $prefix.x — router may block client-to-client traffic (AP isolation) or TV is asleep. Try manual IP below."
+                    "No devices answered on $prefix.x — router may block client-to-client traffic (AP isolation) or TV is asleep."
+                } else if (nonRouterCount == 0 && hasRouter) {
+                    "Only your Wi-Fi Router answered on $prefix.x — D-Link/router Client/AP Isolation is likely ON!"
                 } else {
                     val tvCount = _devices.value.count {
                         it.type in setOf(
@@ -171,12 +180,16 @@ class NetworkDiscoveryManager(private val context: Context) {
         _scanStatus.value = "List cleared — tap Scan to discover again"
     }
 
-    /** Manually probe an IP address thoroughly (Cast V2, Android TV Remote, DLNA, Roku, Samsung, OmniVault, generic). */
-    suspend fun addDeviceByIp(rawIp: String): NetworkDevice? = withContext(Dispatchers.IO) {
+    /** Manually probe an IP address thoroughly without falsely labeling unreachable/public IPs as Cast TVs. */
+    suspend fun addDeviceByIp(rawIp: String): Pair<NetworkDevice?, String> = withContext(Dispatchers.IO) {
         val cleaned = rawIp.trim().removePrefix("http://").removePrefix("https://")
         val ip = cleaned.substringBefore('/').substringBefore(':')
         val customPort = cleaned.substringAfter(':', "").substringBefore('/').toIntOrNull()
-        if (ip.isBlank()) return@withContext null
+        if (ip.isBlank()) return@withContext null to "Enter a valid IP address (e.g. 192.168.0.5)."
+
+        if (!FileUtils.isPrivateLanIp(ip)) {
+            return@withContext null to "$ip is a public/ISP IP, not a local Wi-Fi IP! On your TV go to Settings → Network & Internet → select your Wi-Fi to get its 192.168.x.x IP."
+        }
 
         val wifiNet = findWifiNetwork()
         val found = mutableListOf<NetworkDevice>()
@@ -218,16 +231,85 @@ class NetworkDiscoveryManager(private val context: Context) {
 
         val target = found.firstOrNull() ?: NetworkDevice(
             id = "manual:$ip:$ovPort",
-            name = "Device ($ip)",
+            name = "Unreachable ($ip)",
             ip = ip,
             port = ovPort,
-            type = NetworkDeviceType.CAST_DEVICE,
+            type = NetworkDeviceType.UNKNOWN,
             supportsDirectPlay = false,
-            discoverySource = "Manual IP"
+            discoverySource = "No Cast/TV port responded"
         )
         upsertDevice(target)
         found.drop(1).forEach { upsertDevice(it) }
-        _devices.value.firstOrNull { it.ip == ip } ?: target
+        val stored = _devices.value.firstOrNull { it.ip == ip } ?: target
+        val msg = if (found.isNotEmpty()) {
+            "Found ${stored.name} (${stored.discoverySource})!"
+        } else {
+            "Added $ip, but no TV ports answered. Router AP/Client Isolation may be blocking phone → TV traffic. Tap Diagnose on it for details."
+        }
+        stored to msg
+    }
+
+    /** Full live diagnostic (ping + TV/sharing port check) for any IP address. */
+    suspend fun diagnoseDevice(rawIp: String): com.omnivault.explorer.core.DeviceDiagnosticReport = withContext(Dispatchers.IO) {
+        val ip = rawIp.trim().removePrefix("http://").removePrefix("https://").substringBefore('/').substringBefore(':')
+        val isPrivate = FileUtils.isPrivateLanIp(ip)
+        val wifiNet = findWifiNetwork()
+
+        var pingOk = false
+        var latency = -1L
+        val t0 = System.currentTimeMillis()
+        try {
+            val proc = ProcessBuilder("/system/bin/ping", "-c", "1", "-W", "2", ip).redirectErrorStream(true).start()
+            val out = proc.inputStream.bufferedReader().readText()
+            pingOk = proc.waitFor() == 0
+            if (pingOk) {
+                val m = Regex("time=([0-9.]+)").find(out)
+                latency = m?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toLong() ?: (System.currentTimeMillis() - t0)
+            }
+        } catch (_: Throwable) {
+            pingOk = runCatching { InetAddress.getByName(ip).isReachable(1500) }.getOrDefault(false)
+            if (pingOk) latency = System.currentTimeMillis() - t0
+        }
+
+        val portSpecs = listOf(
+            8009 to "Google Cast V2 (Direct TV Play)",
+            8008 to "Google Cast / DIAL HTTP",
+            8443 to "Google Cast HTTPS",
+            6466 to "Android TV Remote v2",
+            5555 to "ADB over Wi-Fi",
+            8080 to "OmniVault Peer Server",
+            8060 to "Roku TV ECP",
+            8001 to "Samsung Tizen TV",
+            445 to "Windows / SMB File Share",
+            80 to "HTTP / Web Interface"
+        )
+        val results = portSpecs.map { (port, label) ->
+            com.omnivault.explorer.core.PortCheckResult(port, label, isPortOpen(ip, port, 700, wifiNet))
+        }
+        val openPorts = results.filter { it.open }
+        val summary = when {
+            !isPrivate -> "Public/ISP IP detected (not a local Wi-Fi IP)"
+            openPorts.isNotEmpty() -> "Reachable! ${openPorts.size} service port(s) open."
+            pingOk -> "Ping replied (${latency} ms), but no TV/cast ports answered."
+            else -> "Unreachable — neither ping nor any TV port replied."
+        }
+        val advice = when {
+            !isPrivate -> "Use the TV's local Wi-Fi IP (Settings → Network & Internet → IP address, starts with 192.168.x.x)."
+            openPorts.any { it.port == 8009 } -> "Port 8009 (Google Cast) is OPEN! You can play videos directly without touching the TV."
+            openPorts.any { it.port == 8080 } -> "Port 8080 (OmniVault) is OPEN! You can browse files and auto-play directly."
+            openPorts.isNotEmpty() -> "Device is reachable on your Wi-Fi. If Cast/DLNA isn't listed, open the TV browser or install OmniVault/Kodi on the TV."
+            pingOk -> "TV answered ping, so router isolation is OFF — turn on TV screen or install OmniVault/VLC/Kodi on TV to receive videos."
+            else -> "Your router (e.g. D-Link AP/Client Isolation or 2.4 GHz vs 5 GHz separation) is blocking phone → TV traffic! Fix: 1) Log into router (192.168.0.1) and turn OFF 'AP Isolation' / 'Client Isolation' / 'Multi-User Isolation'. 2) Put both phone & TV on the exact same band (both 2.4 GHz or both 5 GHz). 3) Or connect the TV to your phone's Mobile Hotspot."
+        }
+        com.omnivault.explorer.core.DeviceDiagnosticReport(
+            ip = ip,
+            isPrivateLanIp = isPrivate,
+            reachablePing = pingOk,
+            latencyMs = latency,
+            ports = results,
+            summary = summary,
+            advice = advice
+        )
     }
 
     /** Auto-starts local HTTP server (including staged Android/data files!) and casts directly to the TV/device. */
@@ -739,8 +821,8 @@ class NetworkDiscoveryManager(private val context: Context) {
                     name = resolveFriendlyHostname(ip) ?: if (isRouter) "Wi-Fi Router ($ip)" else "LAN Device ($ip)",
                     ip = ip,
                     port = 80,
-                    type = NetworkDeviceType.UNKNOWN,
-                    discoverySource = "HTTP (80)"
+                    type = if (isRouter) NetworkDeviceType.ROUTER else NetworkDeviceType.UNKNOWN,
+                    discoverySource = if (isRouter) "Router Admin (HTTP 80)" else "HTTP (80)"
                 )
             )
             return true

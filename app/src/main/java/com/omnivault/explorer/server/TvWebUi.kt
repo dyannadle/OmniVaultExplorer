@@ -185,6 +185,10 @@ document.getElementById('f').addEventListener('submit', async (e) => {
       <button onclick="loadDir('Pictures')">🖼 Pictures</button>
       <button onclick="loadDir('Music')">🎵 Music</button>
       <button onclick="loadDir('Documents')">📄 Documents</button>
+      ${if (allowUpload) """<button onclick="createFolder()">➕ New Folder</button>""" else ""}
+    </div>
+    <div class="send-row" style="margin-bottom:10px">
+      <input id="searchBox" type="text" placeholder="Filter files in this folder..." oninput="renderFiles()" />
     </div>
     <div class="crumbs" id="crumbs">/Internal Storage</div>
     <div class="file-grid" id="fileGrid">
@@ -335,6 +339,9 @@ function iconFor(entry){
   return '📄';
 }
 
+let currentItems = [];
+let lastPushId = '';
+
 async function loadDir(relPath){
   currentPath = relPath;
   document.getElementById('crumbs').textContent = '/Internal Storage' + (relPath ? '/' + relPath : '');
@@ -344,23 +351,78 @@ async function loadDir(relPath){
     const res = await fetch('/api/list?path=' + encodeURIComponent(relPath) + '&hidden=' + (showHidden ? '1' : '0'));
     if (res.status === 401) { location.reload(); return; }
     if (!res.ok){ grid.innerHTML = '<div class="empty">Folder unavailable or restricted.</div>'; return; }
-    const items = await res.json();
-    if (!items.length){ grid.innerHTML = '<div class="empty">This folder is empty.</div>'; return; }
-    grid.innerHTML = '';
-    for (const f of items){
-      const btn = document.createElement('button');
-      btn.className = 'file-item';
-      const rel = f.relPath;
-      btn.innerHTML = '<span class="ico">' + iconFor(f) + '</span>'
-        + '<span class="name">' + esc(f.name) + '</span>'
-        + '<span class="meta">' + (f.isDir ? 'Folder' : fmtSize(f.size))
-        + (f.isHidden ? ' · <span class="hidden-badge">HIDDEN</span>' : '') + '</span>';
-      btn.onclick = () => f.isDir ? loadDir(rel) : openFile(f);
-      grid.appendChild(btn);
-    }
+    currentItems = await res.json();
+    renderFiles();
   }catch(e){
     grid.innerHTML = '<div class="empty">Could not reach phone server.</div>';
   }
+}
+
+function renderFiles(){
+  const q = (document.getElementById('searchBox')?.value || '').trim().toLowerCase();
+  const items = q ? currentItems.filter(f => f.name.toLowerCase().includes(q)) : currentItems;
+  const grid = document.getElementById('fileGrid');
+  if (!items.length){ grid.innerHTML = '<div class="empty">' + (q ? 'No matching files.' : 'This folder is empty.') + '</div>'; return; }
+  grid.innerHTML = '';
+  for (const f of items){
+    const btn = document.createElement('button');
+    btn.className = 'file-item';
+    const rel = f.relPath;
+    btn.innerHTML = '<span class="ico">' + iconFor(f) + '</span>'
+      + '<span class="name">' + esc(f.name) + '</span>'
+      + '<span class="meta">' + (f.isDir ? 'Folder' : fmtSize(f.size))
+      + (f.isHidden ? ' · <span class="hidden-badge">HIDDEN</span>' : '') + '</span>';
+    btn.onclick = () => f.isDir ? loadDir(rel) : openFile(f);
+    grid.appendChild(btn);
+  }
+}
+
+async function createFolder(){
+  const name = prompt('New folder name:');
+  if (!name || !name.trim()) return;
+  const res = await fetch('/api/mkdir', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({path: currentPath, name: name.trim()})
+  });
+  if (res.ok){ toast('Folder created!'); loadDir(currentPath); }
+  else { toast('Could not create folder.'); }
+}
+
+async function pollNowPlaying(){
+  try{
+    const res = await fetch('/api/tv/now-playing');
+    if (!res.ok) return;
+    const np = await res.json();
+    if (np && np.id && np.id !== lastPushId){
+      lastPushId = np.id;
+      toast('Playing from Phone: ' + np.title);
+      openDirectUrl(np.url, np.title);
+    }
+  }catch(e){}
+}
+
+function openDirectUrl(url, title){
+  document.getElementById('modalTitle').textContent = title;
+  document.getElementById('modalDownload').href = url + (url.includes('?') ? '&' : '?') + 'download=1';
+  const body = document.getElementById('modalBody');
+  const ext = (title.split('.').pop() || '').toLowerCase();
+  if (['mp4','mkv','webm','mov','m4v','3gp'].includes(ext)){
+    body.innerHTML = '<div style="width:100%;display:flex;flex-direction:column;gap:12px;align-items:center">'
+      + '<video id="ovPlayer" controls autoplay playsinline preload="metadata" src="' + url + '"></video>'
+      + '<div id="vidWarn" style="display:none;background:#1e293b;border:1px solid #fbbf24;color:#fde68a;padding:12px 16px;border-radius:12px;font-size:14px;text-align:center">'
+      + 'Browser could not decode this format directly (common for MKV/HEVC/AC3). Download it or play in VLC / TV Media Player.'
+      + '</div></div>';
+    const v = document.getElementById('ovPlayer');
+    if (v) v.onerror = () => { const w = document.getElementById('vidWarn'); if (w) w.style.display = 'block'; };
+  } else if (['mp3','wav','flac','m4a','ogg','aac','opus'].includes(ext)){
+    body.innerHTML = '<audio controls autoplay preload="metadata" src="' + url + '"></audio>';
+  } else if (['jpg','jpeg','png','webp','gif','bmp'].includes(ext)){
+    body.innerHTML = '<img class="preview" src="' + url + '" alt="' + esc(title) + '">';
+  } else {
+    body.innerHTML = '<div class="empty"><a class="btn primary" href="' + url + '">Open / Download ' + esc(title) + '</a></div>';
+  }
+  document.getElementById('modal').classList.add('open');
 }
 
 async function openFile(f){
@@ -424,6 +486,7 @@ async function uploadFile(file){
 loadLinks();
 loadDir('');
 setInterval(loadLinks, 2000);
+setInterval(pollNowPlaying, 2000);
 </script>
 </body>
 </html>
