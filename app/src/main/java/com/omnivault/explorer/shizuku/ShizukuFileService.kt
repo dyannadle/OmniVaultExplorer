@@ -226,6 +226,12 @@ class ShizukuFileService : IShizukuFileService.Stub() {
         }
     }
 
+    override fun execCommand(command: String): String {
+        val (code, out) = shellExec(command)
+        val trimmed = if (out.length > 64_000) out.take(64_000) + "\n...(truncated)" else out
+        return "$code|$trimmed"
+    }
+
     private fun escapeShell(s: String): String = s.replace("'", "'\\''")
 
     private fun shellExec(cmd: String): Pair<Int, String> {

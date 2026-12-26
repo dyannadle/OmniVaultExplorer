@@ -8,17 +8,24 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Environment
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.omnivault.explorer.MainActivity
 import com.omnivault.explorer.OmniVaultApp
 import com.omnivault.explorer.core.FileUtils
+import com.omnivault.explorer.core.RemotePlayRequest
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
+import java.net.URLEncoder
 
 data class TvServerState(
     val isRunning: Boolean = false,
@@ -29,6 +36,8 @@ data class TvServerState(
     val pinCode: String = "",
     val allowUpload: Boolean = true,
     val rootPath: String = "",
+    val networkWarning: String? = null,
+    val mDnsRegistered: Boolean = false,
     val lastActivity: String = "Server stopped",
     val error: String? = null
 )
@@ -36,13 +45,17 @@ data class TvServerState(
 class TvServerService : Service() {
 
     private var server: LocalTvHttpServer? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var nsdManager: NsdManager? = null
+    private var registrationListener: NsdManager.RegistrationListener? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             stopServer()
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             stopSelf()
             return START_NOT_STICKY
         }
@@ -67,16 +80,23 @@ class TvServerService : Service() {
     ) {
         stopServer()
         createNotificationChannel()
-        val ips = FileUtils.getLocalIpAddresses()
-        val displayIp = ips.firstOrNull() ?: "127.0.0.1"
+        val netStatus = FileUtils.getNetworkStatus(this)
+        val ips = netStatus.allIps
+        val displayIp = netStatus.primaryIp ?: "127.0.0.1"
         val url = "http://$displayIp:$port"
 
-        val notif = buildNotification(url)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            startForeground(NOTIF_ID, notif)
+        try {
+            val notif = buildNotification(url, netStatus.warning)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            } else {
+                startForeground(NOTIF_ID, notif)
+            }
+        } catch (_: Throwable) {
+            // Do not crash if Android 14+ rejects foreground promotion temporarily
         }
+
+        acquireLocks()
 
         try {
             val httpServer = LocalTvHttpServer(
@@ -87,10 +107,14 @@ class TvServerService : Service() {
                 allowUpload = allowUpload,
                 onClientActivity = { msg ->
                     _state.value = _state.value.copy(lastActivity = msg)
+                },
+                onRemotePlayRequest = { req ->
+                    handleIncomingRemotePlay(req)
                 }
             )
             httpServer.start()
             server = httpServer
+            val registered = registerNsdService(port)
             _state.value = TvServerState(
                 isRunning = true,
                 url = url,
@@ -100,24 +124,114 @@ class TvServerService : Service() {
                 pinCode = pinCode,
                 allowUpload = allowUpload,
                 rootPath = rootPath,
-                lastActivity = "Listening on $url",
+                networkWarning = netStatus.warning,
+                mDnsRegistered = registered,
+                lastActivity = if (netStatus.warning == null) "Listening on $url" else "Listening locally (connect Wi-Fi/Hotspot for TV)",
                 error = null
             )
         } catch (t: Throwable) {
+            releaseLocks()
             _state.value = _state.value.copy(
                 isRunning = false,
                 error = "Could not start server on port $port: ${t.message}"
             )
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             stopSelf()
         }
     }
 
+    private fun handleIncomingRemotePlay(req: RemotePlayRequest) {
+        try {
+            OmniVaultApp.instance.publishRemotePlay(req)
+            // Bring MainActivity forward so Android TV / second phone immediately plays it hands-free
+            val launch = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                putExtra(EXTRA_REMOTE_PLAY_ID, req.id)
+            }
+            runCatching { startActivity(launch) }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun registerNsdService(port: Int): Boolean {
+        return try {
+            val mgr = getSystemService(Context.NSD_SERVICE) as? NsdManager ?: return false
+            nsdManager = mgr
+            val deviceName = "OmniVault-${Build.MODEL}".replace(Regex("[^a-zA-Z0-9-]"), "-").take(30)
+            val serviceInfo = NsdServiceInfo().apply {
+                serviceName = deviceName
+                serviceType = "_omnivault._tcp."
+                setPort(port)
+            }
+            val listener = object : NsdManager.RegistrationListener {
+                override fun onServiceRegistered(info: NsdServiceInfo) {
+                    _state.value = _state.value.copy(mDnsRegistered = true)
+                }
+                override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) {
+                    _state.value = _state.value.copy(mDnsRegistered = false)
+                }
+                override fun onServiceUnregistered(info: NsdServiceInfo) {
+                    _state.value = _state.value.copy(mDnsRegistered = false)
+                }
+                override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) {}
+            }
+            registrationListener = listener
+            mgr.registerService(serviceInfo, NsdManager.PROTOCOL_DNS_SD, listener)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun unregisterNsdService() {
+        val mgr = nsdManager
+        val listener = registrationListener
+        if (mgr != null && listener != null) {
+            runCatching { mgr.unregisterService(listener) }
+        }
+        registrationListener = null
+    }
+
+    private fun acquireLocks() {
+        try {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            @Suppress("DEPRECATION")
+            val lockMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            }
+            wifiLock = wm?.createWifiLock(lockMode, "OmniVault:TvServerWifiLock")?.apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (_: Throwable) {
+        }
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "OmniVault:TvServerWakeLock")?.apply {
+                setReferenceCounted(false)
+                acquire(6 * 60 * 60 * 1000L) // max 6h safety cap
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun releaseLocks() {
+        runCatching { if (wifiLock?.isHeld == true) wifiLock?.release() }
+        wifiLock = null
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        wakeLock = null
+    }
+
     private fun stopServer() {
+        unregisterNsdService()
         server?.stop()
         server = null
+        releaseLocks()
         _state.value = _state.value.copy(
             isRunning = false,
+            mDnsRegistered = false,
             lastActivity = "Server stopped"
         )
     }
@@ -141,7 +255,7 @@ class TvServerService : Service() {
         }
     }
 
-    private fun buildNotification(url: String): Notification {
+    private fun buildNotification(url: String, warning: String?): Notification {
         val openIntent = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java),
@@ -152,10 +266,11 @@ class TvServerService : Service() {
             Intent(this, TvServerService::class.java).apply { action = ACTION_STOP },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val text = if (warning != null) "Waiting for Wi-Fi / Hotspot" else "Open $url on your TV or cast directly"
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_share)
             .setContentTitle("OmniVault TV Server Active")
-            .setContentText("Open $url on your TV browser")
+            .setContentText(text)
             .setOngoing(true)
             .setContentIntent(openIntent)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopIntent)
@@ -172,6 +287,7 @@ class TvServerService : Service() {
         const val EXTRA_PIN_CODE = "pin_code"
         const val EXTRA_ALLOW_UPLOAD = "allow_upload"
         const val EXTRA_ROOT_PATH = "root_path"
+        const val EXTRA_REMOTE_PLAY_ID = "remote_play_id"
 
         private val _state = MutableStateFlow(
             TvServerState(rootPath = Environment.getExternalStorageDirectory().absolutePath)
@@ -194,17 +310,54 @@ class TvServerService : Service() {
                 putExtra(EXTRA_ALLOW_UPLOAD, allowUpload)
                 putExtra(EXTRA_ROOT_PATH, rootPath)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (_: Throwable) {
+                runCatching { context.startService(intent) }
             }
         }
 
         fun stop(context: Context) {
-            context.startService(
-                Intent(context, TvServerService::class.java).apply { action = ACTION_STOP }
-            )
+            runCatching {
+                context.startService(
+                    Intent(context, TvServerService::class.java).apply { action = ACTION_STOP }
+                )
+            }
+        }
+
+        /** Ensures TV server is started and builds a direct HTTP stream URL for any local file. */
+        suspend fun ensureStartedAndBuildFileUrl(context: Context, file: File): String? {
+            val current = _state.value
+            val rootPath = current.rootPath.ifBlank { Environment.getExternalStorageDirectory().absolutePath }
+            if (!current.isRunning) {
+                start(
+                    context = context,
+                    port = current.port,
+                    pinEnabled = false,
+                    pinCode = current.pinCode.ifBlank { "1234" },
+                    allowUpload = current.allowUpload,
+                    rootPath = rootPath
+                )
+                repeat(20) {
+                    if (_state.value.isRunning) return@repeat
+                    delay(100)
+                }
+            }
+            val active = _state.value
+            if (!active.isRunning) return null
+            val net = FileUtils.getNetworkStatus(context)
+            val ip = net.primaryIp ?: active.ipAddresses.firstOrNull() ?: return null
+            val canonicalRoot = runCatching { File(active.rootPath).canonicalPath }.getOrDefault(active.rootPath)
+            val canonicalFile = runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
+            if (!canonicalFile.startsWith(canonicalRoot)) return null
+            val rel = canonicalFile.removePrefix(canonicalRoot).trimStart('/')
+            val encoded = URLEncoder.encode(rel, "UTF-8").replace("+", "%20")
+            val pinPart = if (active.pinEnabled && active.pinCode.isNotBlank()) "&pin=${URLEncoder.encode(active.pinCode, "UTF-8")}" else ""
+            return "http://$ip:${active.port}/api/file?path=$encoded$pinPart"
         }
     }
 }

@@ -251,6 +251,27 @@ class StorageRepository(
             }
             return@withContext shizukuBridge.deleteWithDetail(entry.path)
         }
+        if (entry.source == FileSource.ROOT || (FileUtils.isRootSystemPath(entry.path) && isRootAvailable())) {
+            val escaped = entry.path.replace("'", "'\\''")
+            val mountPt = when {
+                entry.path.startsWith("/system_ext") -> "/system_ext"
+                entry.path.startsWith("/product") -> "/product"
+                entry.path.startsWith("/vendor") -> "/vendor"
+                entry.path.startsWith("/odm") -> "/odm"
+                entry.path.startsWith("/system") -> "/system"
+                else -> "/"
+            }
+            return@withContext try {
+                val cmd = "mount -o rw,remount '$mountPt' 2>/dev/null || mount -o rw,remount / 2>/dev/null; rm -rf -- '$escaped' 2>&1"
+                val proc = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
+                val out = proc.inputStream.bufferedReader().readText().trim()
+                val code = proc.waitFor()
+                if (code == 0 || !File(entry.path).exists()) true to "OK"
+                else false to out.ifBlank { "Root delete denied (read-only partition?)" }
+            } catch (t: Throwable) {
+                false to (t.message ?: "Root delete failed")
+            }
+        }
         return@withContext try {
             val f = File(entry.path)
             if (!f.exists()) return@withContext true to "OK"

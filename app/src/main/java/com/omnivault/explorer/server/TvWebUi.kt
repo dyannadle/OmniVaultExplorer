@@ -370,13 +370,22 @@ async function openFile(f){
   document.getElementById('modalDownload').href = dlUrl;
   const body = document.getElementById('modalBody');
   const ext = (f.name.split('.').pop() || '').toLowerCase();
-  if (['mp4','mkv','webm','mov','m4v'].includes(ext)){
-    body.innerHTML = '<video controls autoplay src="' + url + '"></video>';
-  } else if (['mp3','wav','flac','m4a','ogg','aac'].includes(ext)){
-    body.innerHTML = '<audio controls autoplay src="' + url + '"></audio>';
+  if (['mp4','mkv','webm','mov','m4v','3gp'].includes(ext)){
+    body.innerHTML = '<div style="width:100%;display:flex;flex-direction:column;gap:12px;align-items:center">'
+      + '<video id="ovPlayer" controls autoplay playsinline preload="metadata" src="' + url + '"></video>'
+      + '<div id="vidWarn" style="display:none;background:#1e293b;border:1px solid #fbbf24;color:#fde68a;padding:12px 16px;border-radius:12px;font-size:14px;text-align:center">'
+      + 'This browser could not decode this video format/codec directly (common for MKV/HEVC/AC3). '
+      + 'Use Download or open the direct URL in VLC / TV Media Player:<br><br>'
+      + '<a class="btn primary" href="' + dlUrl + '">⬇ Download Video</a> '
+      + '<button onclick="copyText(location.origin + \'' + url + '\')">📋 Copy Stream URL</button>'
+      + '</div></div>';
+    const v = document.getElementById('ovPlayer');
+    if (v) v.onerror = () => { const w = document.getElementById('vidWarn'); if (w) w.style.display = 'block'; };
+  } else if (['mp3','wav','flac','m4a','ogg','aac','opus'].includes(ext)){
+    body.innerHTML = '<audio controls autoplay preload="metadata" src="' + url + '"></audio>';
   } else if (['jpg','jpeg','png','webp','gif','bmp'].includes(ext)){
     body.innerHTML = '<img class="preview" src="' + url + '" alt="' + esc(f.name) + '">';
-  } else if (['txt','md','json','log','xml','kt','java','py','js','html','css','csv','ini','conf','nomedia'].includes(ext)){
+  } else if (['txt','md','json','log','xml','kt','java','py','js','html','css','csv','ini','conf','nomedia','sh','prop'].includes(ext)){
     body.innerHTML = '<pre class="txt">Loading text...</pre>';
     const txt = await (await fetch(url)).text();
     body.innerHTML = '<pre class="txt">' + esc(txt.slice(0, 120000)) + '</pre>';
@@ -389,6 +398,8 @@ async function openFile(f){
 }
 
 function closeModal(){
+  const v = document.getElementById('ovPlayer');
+  if (v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch(e){} }
   document.getElementById('modal').classList.remove('open');
   document.getElementById('modalBody').innerHTML = '';
 }

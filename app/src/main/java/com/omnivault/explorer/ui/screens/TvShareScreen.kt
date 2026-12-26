@@ -31,9 +31,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omnivault.explorer.OmniVaultApp
 import com.omnivault.explorer.core.FileUtils
+import com.omnivault.explorer.core.NetworkDevice
 import com.omnivault.explorer.core.SharedLinkItem
+import com.omnivault.explorer.network.PeerBrowserClient
 import com.omnivault.explorer.server.TvServerService
+import com.omnivault.explorer.ui.components.CastRemoteBar
+import com.omnivault.explorer.ui.components.CastToDeviceDialog
+import com.omnivault.explorer.ui.components.NetworkDeviceRow
+import com.omnivault.explorer.ui.components.RemotePeerBrowserDialog
+import com.omnivault.explorer.ui.components.VideoPlayerDialog
+import com.omnivault.explorer.ui.components.AudioPlayerDialog
 import com.omnivault.explorer.ui.theme.*
+import kotlinx.coroutines.launch
 
 @Composable
 fun TvShareScreen() {
@@ -41,12 +50,32 @@ fun TvShareScreen() {
     val app = OmniVaultApp.instance
     val tvState by TvServerService.state.collectAsState()
     val links by app.linkBridgeStore.items.collectAsState()
+    val discovery = app.networkDiscovery
+    val devices by discovery.devices.collectAsState()
+    val isScanning by discovery.isScanning.collectAsState()
+    val scanStatus by discovery.scanStatus.collectAsState()
+    val castSession by discovery.castSession.collectAsState()
+    val scope = rememberCoroutineScope()
 
     var portText by remember { mutableStateOf(tvState.port.toString()) }
     var pinEnabled by remember { mutableStateOf(tvState.pinEnabled) }
     var pinCode by remember { mutableStateOf(tvState.pinCode.ifBlank { "1234" }) }
     var allowUpload by remember { mutableStateOf(tvState.allowUpload) }
     var linkDraft by remember { mutableStateOf("") }
+    var manualIp by remember { mutableStateOf("") }
+    var netStatus by remember { mutableStateOf(FileUtils.getNetworkStatus(context)) }
+
+    var browsePeerDevice by remember { mutableStateOf<NetworkDevice?>(null) }
+    var castLinkItem by remember { mutableStateOf<SharedLinkItem?>(null) }
+    var remoteStreamVideo by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var remoteStreamAudio by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    LaunchedEffect(Unit) {
+        netStatus = FileUtils.getNetworkStatus(context)
+        if (netStatus.warning == null && devices.isEmpty() && !isScanning) {
+            discovery.startScan()
+        }
+    }
 
     val qrBitmap = remember(tvState.url, tvState.isRunning) {
         if (tvState.isRunning && tvState.url.isNotBlank()) {
@@ -63,12 +92,202 @@ fun TvShareScreen() {
     ) {
         item {
             Column {
-                Text("TV Local Host & Link Sync", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                Text("TV Cast, Devices & Local Host", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                 Text(
-                    "Open your phone's files on any smart TV, laptop, or tablet on the same Wi-Fi — and push links live both ways.",
+                    "Discover TVs & devices on the same Wi-Fi, cast videos directly without touching the TV, browse peer files, or host your phone's storage.",
                     fontSize = 12.sp,
                     color = TextSecondary
                 )
+            }
+        }
+
+        // Network diagnostics banner
+        item {
+            val ok = netStatus.warning == null
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = if (ok) AccentGreen.copy(alpha = 0.1f) else AccentAmber.copy(alpha = 0.12f),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    if (ok) AccentGreen.copy(alpha = 0.45f) else AccentAmber.copy(alpha = 0.6f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        if (ok) Icons.Default.Wifi else Icons.Default.WifiOff,
+                        null,
+                        tint = if (ok) AccentGreen else AccentAmber,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            if (ok) "Connected: ${netStatus.interfaceLabel} • ${netStatus.primaryIp}"
+                            else "Network Check Required",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = if (ok) AccentGreen else AccentAmber
+                        )
+                        Text(
+                            netStatus.warning ?: "Same-network TV casting and file browsing are ready.",
+                            fontSize = 11.sp,
+                            color = TextSecondary
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        TextButton(onClick = { netStatus = FileUtils.getNetworkStatus(context) }, contentPadding = PaddingValues(4.dp)) {
+                            Text("Recheck", fontSize = 11.sp, color = AccentCyan)
+                        }
+                        if (!ok) {
+                            TextButton(onClick = { FileUtils.openWifiSettings(context) }, contentPadding = PaddingValues(4.dp)) {
+                                Text("Wi-Fi", fontSize = 11.sp, color = AccentAmber)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Active Remote Cast Control Bar
+        if (castSession.device != null) {
+            item {
+                CastRemoteBar(
+                    session = castSession,
+                    onTogglePause = { discovery.togglePause() },
+                    onStop = { discovery.stopCast() },
+                    onSeek = { discovery.seekTo(it) },
+                    onVolChange = { discovery.setVolume(it) },
+                    onToggleMute = { discovery.toggleMute() }
+                )
+            }
+        }
+
+        // Nearby Devices on Same Network (Auto-discovery)
+        item {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = SurfaceCard,
+                border = androidx.compose.foundation.BorderStroke(1.dp, AccentCyan.copy(alpha = 0.35f))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Devices on Same Network (${devices.size})", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = AccentCyan)
+                            Text(scanStatus, fontSize = 11.sp, color = TextSecondary)
+                        }
+                        Button(
+                            enabled = !isScanning,
+                            onClick = {
+                                netStatus = FileUtils.getNetworkStatus(context)
+                                discovery.startScan()
+                            },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            if (isScanning) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = BgDeep)
+                            } else {
+                                Icon(Icons.Default.Radar, null, modifier = Modifier.size(16.dp))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isScanning) "Scanning" else "Scan", fontSize = 12.sp)
+                        }
+                    }
+
+                    if (devices.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(BgDeep, RoundedCornerShape(12.dp))
+                                .padding(14.dp)
+                        ) {
+                            Text(
+                                "No devices detected yet.\n• Make sure both phone & TV are on the same Wi-Fi (not mobile data).\n• Smart TVs supporting DLNA/UPnP or devices running OmniVault can play directly without touching the TV.\n• If your router blocks discovery, enter the TV's IP below.",
+                                fontSize = 11.sp,
+                                color = TextSecondary
+                            )
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            devices.forEach { dev ->
+                                NetworkDeviceRow(
+                                    device = dev,
+                                    actionLabel = when {
+                                        dev.supportsBrowseFiles -> "Browse"
+                                        dev.supportsDirectPlay -> "Cast Info"
+                                        else -> "Cast"
+                                    },
+                                    onActionClick = {
+                                        when {
+                                            dev.supportsBrowseFiles -> browsePeerDevice = dev
+                                            dev.supportsDirectPlay -> Toast.makeText(
+                                                context,
+                                                "Ready! Open any video in Files tab and tap 'Play on TV' to play directly on ${dev.name}.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                            else -> FileUtils.openCastSettings(context)
+                                        }
+                                    },
+                                    onBrowseClick = if (dev.supportsBrowseFiles) {
+                                        { browsePeerDevice = dev }
+                                    } else null
+                                )
+                            }
+                        }
+                    }
+
+                    // Manual IP add
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = manualIp,
+                            onValueChange = { manualIp = it },
+                            placeholder = { Text("Add TV/Phone IP (192.168.1.x)", fontSize = 12.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(
+                            enabled = manualIp.isNotBlank(),
+                            onClick = {
+                                val raw = manualIp.trim()
+                                manualIp = ""
+                                scope.launch {
+                                    val dev = discovery.addDeviceByIp(raw)
+                                    Toast.makeText(
+                                        context,
+                                        if (dev != null) "Added ${dev.name}" else "Invalid IP",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        ) { Text("Add") }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        TextButton(onClick = { FileUtils.openCastSettings(context) }) {
+                            Icon(Icons.Default.CastConnected, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("System Screen Cast", fontSize = 11.sp)
+                        }
+                        if (devices.isNotEmpty()) {
+                            TextButton(onClick = { discovery.clearDevices() }) {
+                                Text("Clear List", fontSize = 11.sp, color = TextSecondary)
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -110,6 +329,7 @@ fun TvShareScreen() {
                                 if (tvState.isRunning) {
                                     TvServerService.stop(context)
                                 } else {
+                                    netStatus = FileUtils.getNetworkStatus(context)
                                     val port = portText.toIntOrNull()?.coerceIn(1024, 65535) ?: 8080
                                     portText = port.toString()
                                     TvServerService.start(
@@ -137,7 +357,7 @@ fun TvShareScreen() {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Type this URL into your TV browser:", fontSize = 12.sp, color = TextSecondary)
+                            Text("Open on any Smart TV, PC, or another OmniVault device:", fontSize = 12.sp, color = TextSecondary)
                             Text(
                                 tvState.url,
                                 fontFamily = FontFamily.Monospace,
@@ -145,8 +365,21 @@ fun TvShareScreen() {
                                 fontSize = 20.sp,
                                 color = AccentCyan
                             )
+                            if (tvState.ipAddresses.size > 1) {
+                                Text(
+                                    "Other IPs: ${tvState.ipAddresses.drop(1).joinToString(", ")}",
+                                    fontSize = 10.sp,
+                                    color = TextSecondary
+                                )
+                            }
+                            if (tvState.mDnsRegistered) {
+                                Text("mDNS auto-discovery active (_omnivault._tcp)", fontSize = 10.sp, color = AccentGreen)
+                            }
                             if (tvState.pinEnabled) {
                                 Text("PIN Lock: ${tvState.pinCode}", fontSize = 13.sp, color = AccentAmber, fontWeight = FontWeight.SemiBold)
+                            }
+                            tvState.networkWarning?.let {
+                                Text("⚠ $it", fontSize = 11.sp, color = AccentAmber)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = { FileUtils.copyToClipboard(context, "TV URL", tvState.url) }) {
@@ -171,7 +404,7 @@ fun TvShareScreen() {
                                     Image(
                                         bitmap = qrBitmap.asImageBitmap(),
                                         contentDescription = "QR code for TV URL",
-                                        modifier = Modifier.size(160.dp).padding(6.dp)
+                                        modifier = Modifier.size(150.dp).padding(6.dp)
                                     )
                                 }
                                 Text("Scan with another phone/tablet or open URL on TV", fontSize = 11.sp, color = TextSecondary)
@@ -184,7 +417,6 @@ fun TvShareScreen() {
                         Text(it, color = AccentRose, fontSize = 12.sp)
                     }
 
-                    // Server Settings
                     HorizontalDivider(color = BorderSubtle)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -247,7 +479,7 @@ fun TvShareScreen() {
                         }
                     }
                     Text(
-                        "Paste a link or share from YouTube/Chrome/WhatsApp directly to OmniVault — it pops up on your TV within 2 seconds.",
+                        "Paste a link or share from YouTube/Chrome/WhatsApp — it syncs live to your TV and connected OmniVault peers.",
                         fontSize = 12.sp,
                         color = TextSecondary
                     )
@@ -263,11 +495,8 @@ fun TvShareScreen() {
                             modifier = Modifier.weight(1f),
                             onClick = {
                                 val clip = FileUtils.readClipboard(context)
-                                if (clip != null) {
-                                    linkDraft = clip
-                                } else {
-                                    Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
-                                }
+                                if (clip != null) linkDraft = clip
+                                else Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
                             }
                         ) {
                             Icon(Icons.Default.ContentPaste, null, modifier = Modifier.size(16.dp))
@@ -280,7 +509,16 @@ fun TvShareScreen() {
                                 val item = app.linkBridgeStore.addItem(linkDraft, "Phone")
                                 if (item != null) {
                                     linkDraft = ""
-                                    Toast.makeText(context, "Sent to TV!", Toast.LENGTH_SHORT).show()
+                                    // Also push live to any discovered OmniVault peer devices
+                                    val peers = devices.filter { it.omniVaultUrl != null }
+                                    if (peers.isNotEmpty()) {
+                                        scope.launch {
+                                            peers.forEach { p ->
+                                                PeerBrowserClient.sendLinkToPeer(p.omniVaultUrl!!, item.content, "Phone")
+                                            }
+                                        }
+                                    }
+                                    Toast.makeText(context, "Sent to TV${if (peers.isNotEmpty()) " + ${peers.size} peer(s)" else ""}!", Toast.LENGTH_SHORT).show()
                                 }
                             }
                         ) {
@@ -307,6 +545,7 @@ fun TvShareScreen() {
                 SyncedLinkCard(
                     item = item,
                     onCopy = { FileUtils.copyToClipboard(context, "Link", item.content) },
+                    onCast = if (item.isUrl) { { castLinkItem = item } } else null,
                     onOpen = {
                         try {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.content)))
@@ -321,12 +560,41 @@ fun TvShareScreen() {
 
         item { Spacer(Modifier.height(16.dp)) }
     }
+
+    browsePeerDevice?.let { peer ->
+        RemotePeerBrowserDialog(
+            device = peer,
+            onStreamMedia = { url, title ->
+                if (FileUtils.isAudio(title)) remoteStreamAudio = url to title
+                else remoteStreamVideo = url to title
+            },
+            onDismiss = { browsePeerDevice = null }
+        )
+    }
+
+    castLinkItem?.let { item ->
+        CastToDeviceDialog(
+            urlOverride = item.content,
+            titleOverride = item.content,
+            onBrowsePeer = { browsePeerDevice = it },
+            onDismiss = { castLinkItem = null }
+        )
+    }
+
+    remoteStreamVideo?.let { (url, title) ->
+        VideoPlayerDialog(urlOverride = url, titleOverride = title) { remoteStreamVideo = null }
+    }
+
+    remoteStreamAudio?.let { (url, title) ->
+        AudioPlayerDialog(urlOverride = url, titleOverride = title) { remoteStreamAudio = null }
+    }
 }
 
 @Composable
 private fun SyncedLinkCard(
     item: SharedLinkItem,
     onCopy: () -> Unit,
+    onCast: (() -> Unit)?,
     onOpen: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -346,18 +614,17 @@ private fun SyncedLinkCard(
         )
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                item.content,
-                color = TextPrimary,
-                fontSize = 13.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            Text(item.content, color = TextPrimary, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 "${if (item.sender == "TV") "From TV" else "From Phone"}  •  ${FileUtils.formatDate(item.timestamp)}",
                 fontSize = 11.sp,
                 color = TextSecondary
             )
+        }
+        if (onCast != null) {
+            IconButton(onClick = onCast, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Default.Cast, "Cast Link", tint = AccentViolet, modifier = Modifier.size(18.dp))
+            }
         }
         if (item.isUrl) {
             IconButton(onClick = onOpen, modifier = Modifier.size(34.dp)) {

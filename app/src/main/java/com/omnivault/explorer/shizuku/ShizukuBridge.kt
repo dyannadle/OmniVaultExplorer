@@ -43,7 +43,7 @@ class ShizukuBridge(private val context: Context) {
             ComponentName(context.packageName, ShizukuFileService::class.java.name)
         )
             .daemon(false)
-            .processNameSuffix("shizuku_file_service_v2")
+            .processNameSuffix("shizuku_file_service_v3")
             .debuggable(BuildConfig.DEBUG)
             .version(BuildConfig.VERSION_CODE)
     }
@@ -220,6 +220,17 @@ class ShizukuBridge(private val context: Context) {
             getService()?.getPathStats(path)
         } catch (_: Throwable) {
             null
+        }
+    }
+
+    fun execCommand(command: String): Pair<Int, String> {
+        val svc = getService() ?: return -1 to "Shizuku service not connected"
+        return try {
+            val raw = svc.execCommand(command) ?: return -1 to "Empty response"
+            val sep = raw.indexOf('|')
+            if (sep < 0) -1 to raw else (raw.substring(0, sep).toIntOrNull() ?: -1) to raw.substring(sep + 1)
+        } catch (t: Throwable) {
+            -1 to (t.message ?: "Shizuku shell error")
         }
     }
 

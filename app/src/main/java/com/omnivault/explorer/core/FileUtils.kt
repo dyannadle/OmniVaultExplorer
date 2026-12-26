@@ -238,24 +238,208 @@ object FileUtils {
     }
 
     fun getLocalIpAddresses(): List<String> {
-        val ips = mutableListOf<String>()
+        val ranked = mutableListOf<Pair<Int, String>>()
         try {
-            val interfaces = NetworkInterface.getNetworkInterfaces() ?: return ips
+            val interfaces = NetworkInterface.getNetworkInterfaces() ?: return emptyList()
             for (intf in interfaces) {
                 if (!intf.isUp || intf.isLoopback) continue
+                val name = intf.name.lowercase(Locale.ROOT)
+                val priority = when {
+                    name.startsWith("wlan") -> 1
+                    name.startsWith("ap") || name.startsWith("swlan") || name.startsWith("softap") -> 2
+                    name.startsWith("eth") || name.startsWith("en") -> 3
+                    name.startsWith("rndis") || name.startsWith("usb") -> 4
+                    name.startsWith("p2p") -> 5
+                    name.startsWith("tun") || name.startsWith("ppp") || name.startsWith("wg") -> 8
+                    name.startsWith("rmnet") || name.startsWith("ccmni") || name.startsWith("pdp") -> 9
+                    else -> 6
+                }
                 val addrs = intf.inetAddresses
                 for (addr in addrs) {
                     if (addr is Inet4Address && !addr.isLoopbackAddress) {
                         val ip = addr.hostAddress ?: continue
                         if (ip.startsWith("192.168.") || ip.startsWith("10.") || ip.startsWith("172.")) {
-                            ips.add(ip)
+                            // Strongly prefer typical LAN/hotspot subnets (192.168.x.x) over carrier 10.x
+                            val ipBonus = if (ip.startsWith("192.168.")) 0 else 1
+                            ranked.add((priority * 10 + ipBonus) to ip)
                         }
                     }
                 }
             }
         } catch (_: Throwable) {
         }
-        return ips.distinct()
+        return ranked.sortedBy { it.first }.map { it.second }.distinct()
+    }
+
+    fun getNetworkStatus(context: Context): NetworkStatusInfo {
+        var wifiActive = false
+        var hotspotLikely = false
+        var primaryLanIp: String? = null
+        var interfaceLabel = "Offline"
+        val allIps = mutableListOf<Pair<Int, String>>()
+
+        try {
+            val interfaces = NetworkInterface.getNetworkInterfaces()
+            if (interfaces != null) {
+                for (intf in interfaces) {
+                    if (!intf.isUp || intf.isLoopback) continue
+                    val name = intf.name.lowercase(Locale.ROOT)
+                    val isWifi = name.startsWith("wlan")
+                    val isHotspot = name.startsWith("ap") || name.startsWith("swlan") || name.startsWith("softap")
+                    val isEth = name.startsWith("eth") || name.startsWith("en")
+                    val isUsb = name.startsWith("rndis") || name.startsWith("usb")
+                    val isCellular = name.startsWith("rmnet") || name.startsWith("ccmni") || name.startsWith("pdp")
+                    val isVpn = name.startsWith("tun") || name.startsWith("ppp") || name.startsWith("wg")
+                    val priority = when {
+                        isWifi -> 1
+                        isHotspot -> 2
+                        isEth -> 3
+                        isUsb -> 4
+                        name.startsWith("p2p") -> 5
+                        isVpn -> 8
+                        isCellular -> 9
+                        else -> 6
+                    }
+                    for (addr in intf.inetAddresses) {
+                        if (addr is Inet4Address && !addr.isLoopbackAddress) {
+                            val ip = addr.hostAddress ?: continue
+                            if (ip.startsWith("192.168.") || ip.startsWith("10.") || ip.startsWith("172.")) {
+                                val score = priority * 10 + (if (ip.startsWith("192.168.")) 0 else 1)
+                                allIps.add(score to ip)
+                                if (isWifi && primaryLanIp == null) {
+                                    wifiActive = true
+                                    primaryLanIp = ip
+                                    interfaceLabel = "Wi-Fi ($name)"
+                                } else if (isHotspot && !wifiActive) {
+                                    hotspotLikely = true
+                                    if (primaryLanIp == null) {
+                                        primaryLanIp = ip
+                                        interfaceLabel = "Hotspot ($name)"
+                                    }
+                                } else if (isEth && !wifiActive && !hotspotLikely && primaryLanIp == null) {
+                                    primaryLanIp = ip
+                                    interfaceLabel = "Ethernet ($name)"
+                                } else if (isUsb && !wifiActive && !hotspotLikely && primaryLanIp == null) {
+                                    primaryLanIp = ip
+                                    interfaceLabel = "USB Tethering ($name)"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+        }
+
+        // Also check ConnectivityManager for Wi-Fi transport confirmation
+        try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            val network = cm?.activeNetwork
+            val caps = if (network != null) cm.getNetworkCapabilities(network) else null
+            if (caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true) {
+                wifiActive = true
+                if (interfaceLabel == "Offline") interfaceLabel = "Wi-Fi"
+            }
+        } catch (_: Throwable) {
+        }
+
+        val sortedIps = allIps.sortedBy { it.first }.map { it.second }.distinct()
+        val chosen = primaryLanIp ?: sortedIps.firstOrNull()
+        val cellularOnly = !wifiActive && !hotspotLikely && chosen != null && !chosen.startsWith("192.168.")
+        val warning = when {
+            sortedIps.isEmpty() -> "No Wi-Fi or Hotspot detected. Connect both your phone and TV to the same Wi-Fi network (or turn on Phone Hotspot and connect the TV to it)."
+            cellularOnly -> "You appear to be on Mobile Data only (IP $chosen). TVs cannot reach your phone over cellular data — connect to the same Wi-Fi or turn on Hotspot."
+            else -> null
+        }
+
+        return NetworkStatusInfo(
+            isWifiConnected = wifiActive,
+            isHotspotLikely = hotspotLikely,
+            isCellularOnly = cellularOnly,
+            primaryIp = chosen,
+            allIps = sortedIps,
+            interfaceLabel = interfaceLabel,
+            warning = warning
+        )
+    }
+
+    fun getSafeUriForFile(context: Context, file: File): Uri {
+        return try {
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        } catch (_: Throwable) {
+            Uri.fromFile(file)
+        }
+    }
+
+    fun openExternalVideoPlayer(context: Context, file: File) {
+        try {
+            val uri = getSafeUriForFile(context, file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, getMimeType(file.name).takeIf { it.startsWith("video/") } ?: "video/*")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(Intent.createChooser(intent, "Play video with").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Throwable) {
+            Toast.makeText(context, "No external video player found (try VLC or MX Player)", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun openCastSettings(context: Context) {
+        val candidates = listOf(
+            Intent(Settings.ACTION_CAST_SETTINGS),
+            Intent(Settings.ACTION_WIFI_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS)
+        )
+        for (intent in candidates) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                return
+            } catch (_: Throwable) {
+            }
+        }
+        Toast.makeText(context, "Open Settings → Cast / Screen Mirroring", Toast.LENGTH_LONG).show()
+    }
+
+    fun openWifiSettings(context: Context) {
+        try {
+            context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Throwable) {
+            Toast.makeText(context, "Open Settings → Wi-Fi", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openAppDetailsSettings(context: Context, packageName: String) {
+        try {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:$packageName")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Throwable) {
+            Toast.makeText(context, "Cannot open app settings for $packageName", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun launchUninstallIntent(context: Context, packageName: String) {
+        try {
+            val intent = Intent(Intent.ACTION_DELETE).apply {
+                data = Uri.parse("package:$packageName")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Throwable) {
+            openAppDetailsSettings(context, packageName)
+        }
+    }
+
+    fun formatDuration(totalSeconds: Int): String {
+        val s = totalSeconds.coerceAtLeast(0)
+        val h = s / 3600
+        val m = (s % 3600) / 60
+        val sec = s % 60
+        return if (h > 0) String.format(Locale.ROOT, "%d:%02d:%02d", h, m, sec)
+        else String.format(Locale.ROOT, "%02d:%02d", m, sec)
     }
 
     fun generateQrBitmap(content: String, sizePx: Int = 512): Bitmap? {

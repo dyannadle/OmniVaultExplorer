@@ -22,5 +22,7 @@ interface IShizukuFileService {
     String getPathStats(String path) = 14;
     /** Recursively searches inside a Shizuku-accessible path. */
     List<String> searchRecursive(String rootPath, String query, boolean showHidden, int maxResults) = 15;
+    /** Runs a shell command inside Shizuku uid (e.g. pm uninstall --user 0, pm disable-user). Returns "exitCode|output". */
+    String execCommand(String command) = 16;
     void destroy() = 16777114;
 }

@@ -1,12 +1,25 @@
 package com.omnivault.explorer.ui.screens
 
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Environment
+import android.os.StatFs
 import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -15,251 +28,814 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
+import com.omnivault.explorer.BuildConfig
 import com.omnivault.explorer.OmniVaultApp
 import com.omnivault.explorer.core.*
-import com.omnivault.explorer.tools.ApkManager
-import com.omnivault.explorer.tools.StorageAnalyzer
+import com.omnivault.explorer.tools.*
+import com.omnivault.explorer.ui.components.TagBadge
 import com.omnivault.explorer.ui.theme.*
 import kotlinx.coroutines.launch
+import java.io.File
 
 @Composable
-fun ToolsScreen() {
+fun ToolsScreen(
+    initialTab: Int = 0,
+    onJumpToFolder: ((String) -> Unit)? = null
+) {
+    var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
+
+    Column(modifier = Modifier.fillMaxSize().background(BgDeep)) {
+        Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 8.dp)) {
+            Text("Power Tools", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Spacer(Modifier.height(10.dp))
+            ScrollableTabRow(
+                selectedTabIndex = selectedTab,
+                containerColor = SurfaceCard,
+                contentColor = AccentCyan,
+                edgePadding = 4.dp
+            ) {
+                Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Storage", fontSize = 12.sp) })
+                Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Root/System APKs", fontSize = 12.sp) })
+                Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Shell", fontSize = 12.sp) })
+                Tab(selected = selectedTab == 3, onClick = { selectedTab = 3 }, text = { Text("Device Info", fontSize = 12.sp) })
+            }
+        }
+
+        when (selectedTab) {
+            0 -> StorageAnalyzerTab()
+            1 -> SystemApkManagerTab(onJumpToFolder = onJumpToFolder)
+            2 -> ShellConsoleTab()
+            3 -> DeviceInfoTab()
+        }
+    }
+}
+
+@Composable
+private fun StorageAnalyzerTab() {
     val context = LocalContext.current
     val recovery = OmniVaultApp.instance.recoveryManager
     val scope = rememberCoroutineScope()
-
-    var selectedTab by remember { mutableStateOf(0) }
     var analysis by remember { mutableStateOf<StorageAnalysis?>(null) }
     var analyzing by remember { mutableStateOf(false) }
 
-    var apps by remember { mutableStateOf<List<AppInfoEntry>>(emptyList()) }
-    var loadingApps by remember { mutableStateOf(false) }
-    var includeSystemApps by remember { mutableStateOf(false) }
-    var appQuery by remember { mutableStateOf("") }
+    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = SurfaceCard,
+                border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Storage Analyzer", fontWeight = FontWeight.Bold, color = TextPrimary)
+                        Text(
+                            analysis?.let { "${it.totalFiles} files • ${FileUtils.formatBytes(it.totalScannedBytes)}" }
+                                ?: "Breakdown, largest files & SHA-256 duplicates",
+                            fontSize = 12.sp,
+                            color = TextSecondary
+                        )
+                    }
+                    Button(
+                        enabled = !analyzing,
+                        onClick = {
+                            scope.launch {
+                                analyzing = true
+                                analysis = StorageAnalyzer.analyze()
+                                analyzing = false
+                            }
+                        }
+                    ) {
+                        Text(if (analyzing) "Scanning..." else "Analyze")
+                    }
+                }
+            }
+        }
 
-    LaunchedEffect(selectedTab, includeSystemApps) {
-        if (selectedTab == 1) {
-            loadingApps = true
-            apps = ApkManager.listInstalledApps(context, includeSystemApps)
-            loadingApps = false
+        if (analyzing) {
+            item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = AccentCyan) }
+        }
+
+        analysis?.let { data ->
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = SurfaceCard,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Usage by Category", fontWeight = FontWeight.Bold, color = AccentCyan)
+                        data.categories.forEach { cat ->
+                            val frac = if (data.totalScannedBytes > 0) (cat.bytes.toFloat() / data.totalScannedBytes).coerceIn(0f, 1f) else 0f
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${cat.label} (${cat.count})", fontSize = 13.sp, color = TextPrimary)
+                                    Text(FileUtils.formatBytes(cat.bytes), fontSize = 12.sp, color = TextSecondary)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(BgDeep)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(frac)
+                                            .fillMaxHeight()
+                                            .background(Color(cat.colorHex), RoundedCornerShape(999.dp))
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (data.duplicates.isNotEmpty()) {
+                item {
+                    Text("Duplicate Files (${data.duplicates.size} groups)", fontWeight = FontWeight.Bold, color = AccentAmber, fontSize = 15.sp)
+                }
+                items(data.duplicates.take(25), key = { it.hash }) { group ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = SurfaceCard,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, AccentAmber.copy(alpha = 0.35f))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                "${group.files.size} identical copies • ${FileUtils.formatBytes(group.sizeEach)} each",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = AccentAmber
+                            )
+                            group.files.forEachIndexed { idx, file ->
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(file.name, fontSize = 13.sp, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(file.path, fontSize = 10.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    if (idx > 0) {
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                val ok = recovery.moveToTrash(file)
+                                                Toast.makeText(context, if (ok) "Moved duplicate to Recycle Bin" else "Failed", Toast.LENGTH_SHORT).show()
+                                                analysis = StorageAnalyzer.analyze()
+                                            }
+                                        }) {
+                                            Text("Trash", color = AccentRose, fontSize = 12.sp)
+                                        }
+                                    } else {
+                                        Text("Keep", color = AccentGreen, fontSize = 11.sp, modifier = Modifier.padding(end = 8.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item { Text("Largest Files", fontWeight = FontWeight.Bold, color = AccentCyan, fontSize = 15.sp) }
+            items(data.largestFiles, key = { it.path }) { f ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SurfaceCard, RoundedCornerShape(12.dp))
+                        .border(1.dp, BorderSubtle, RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(f.name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(f.path, color = TextSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(FileUtils.formatBytes(f.size), color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SystemApkManagerTab(onJumpToFolder: ((String) -> Unit)?) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var apps by remember { mutableStateOf<List<AppInfoEntry>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var filter by remember { mutableStateOf(AppFilter.SYSTEM) }
+    var query by remember { mutableStateOf("") }
+    var refreshTick by remember { mutableStateOf(0) }
+    var privilege by remember { mutableStateOf(ApkManager.detectPrivilegeMode()) }
+    var selectedApp by remember { mutableStateOf<AppInfoEntry?>(null) }
+    var selectedPkgs by remember { mutableStateOf(setOf<String>()) }
+    var backupBeforeUninstall by remember { mutableStateOf(true) }
+    var lastResultBanner by remember { mutableStateOf<String?>(null) }
+    var batchBusy by remember { mutableStateOf(false) }
+
+    LaunchedEffect(refreshTick) {
+        loading = true
+        privilege = ApkManager.detectPrivilegeMode()
+        apps = ApkManager.listInstalledApps(context, includeSystem = true, includeUninstalled = true)
+        loading = false
+    }
+
+    val filtered = remember(apps, filter, query) {
+        val q = query.trim().lowercase()
+        apps.filter { app ->
+            val matchFilter = when (filter) {
+                AppFilter.ALL -> app.isInstalledForUser
+                AppFilter.USER -> !app.isSystemApp && app.isInstalledForUser
+                AppFilter.SYSTEM -> app.isSystemApp && app.isInstalledForUser
+                AppFilter.DISABLED -> !app.isEnabled && app.isInstalledForUser
+                AppFilter.UNINSTALLED -> !app.isInstalledForUser
+            }
+            val matchQuery = q.isEmpty() || app.appName.lowercase().contains(q) || app.packageName.lowercase().contains(q) || app.partitionTag.lowercase().contains(q)
+            matchFilter && matchQuery
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(BgDeep)) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Text("Power Tools", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-            Spacer(Modifier.height(10.dp))
-            TabRow(selectedTabIndex = selectedTab, containerColor = SurfaceCard, contentColor = AccentCyan) {
-                Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Storage & Duplicates") })
-                Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("APK Manager") })
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Privilege status banner
+        Surface(
+            color = when (privilege) {
+                PrivilegeMode.ROOT -> AccentGreen.copy(alpha = 0.14f)
+                PrivilegeMode.SHIZUKU -> AccentCyan.copy(alpha = 0.14f)
+                PrivilegeMode.STANDARD -> AccentAmber.copy(alpha = 0.12f)
+            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "Power Mode: ${privilege.label}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = when (privilege) {
+                            PrivilegeMode.ROOT -> AccentGreen
+                            PrivilegeMode.SHIZUKU -> AccentCyan
+                            PrivilegeMode.STANDARD -> AccentAmber
+                        }
+                    )
+                    Text(
+                        when (privilege) {
+                            PrivilegeMode.ROOT -> "Full root uninstall, hard-delete system APKs, freeze, clear data & restore enabled."
+                            PrivilegeMode.SHIZUKU -> "No-root ADB power: uninstall/freeze/restore ANY system app for user 0!"
+                            PrivilegeMode.STANDARD -> "Authorize Shizuku (Access tab) or grant Root (su) to uninstall system APKs."
+                        },
+                        fontSize = 10.sp,
+                        color = TextSecondary
+                    )
+                }
+                IconButton(onClick = { refreshTick++ }, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Default.Refresh, "Refresh", tint = AccentCyan, modifier = Modifier.size(18.dp))
+                }
             }
         }
 
-        if (selectedTab == 0) {
-            LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item {
+        // Search & filters
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search app name, package, or partition (PRIV-APP, PRODUCT)...", fontSize = 12.sp) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, "Clear") }
+                    }
+                }
+            )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AppFilter.entries.forEach { f ->
+                    val active = filter == f
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = SurfaceCard,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (active) AccentBlue else SurfaceCard,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (active) AccentCyan else BorderSubtle),
+                        modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable { filter = f; selectedPkgs = emptySet() }
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Storage Analyzer", fontWeight = FontWeight.Bold, color = TextPrimary)
-                                Text(
-                                    analysis?.let { "${it.totalFiles} files • ${FileUtils.formatBytes(it.totalScannedBytes)}" }
-                                        ?: "Breakdown, largest files & SHA-256 duplicates",
-                                    fontSize = 12.sp,
-                                    color = TextSecondary
-                                )
-                            }
-                            Button(
-                                enabled = !analyzing,
-                                onClick = {
-                                    scope.launch {
-                                        analyzing = true
-                                        analysis = StorageAnalyzer.analyze()
-                                        analyzing = false
-                                    }
-                                }
-                            ) {
-                                Text(if (analyzing) "Scanning..." else "Analyze")
-                            }
-                        }
+                        Text(
+                            f.label,
+                            fontSize = 11.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                            color = if (active) Color.White else TextSecondary,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                        )
                     }
                 }
+            }
+        }
 
-                if (analyzing) {
-                    item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = AccentCyan) }
+        // Batch Action Bar
+        if (selectedPkgs.isNotEmpty()) {
+            Surface(color = Color(0xFF0C3554), modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("${selectedPkgs.size} selected", color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Button(
+                        enabled = !batchBusy,
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentRose, contentColor = Color.White),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        onClick = {
+                            batchBusy = true
+                            val targets = apps.filter { it.packageName in selectedPkgs }
+                            scope.launch {
+                                var ok = 0
+                                targets.forEach { app ->
+                                    val mode = if (app.isSystemApp && ApkManager.isRootAvailable()) UninstallMode.ROOT_HARD_REMOVE else UninstallMode.USER_0
+                                    if (ApkManager.uninstallApp(context, app, mode, backupBeforeUninstall).success) ok++
+                                }
+                                lastResultBanner = "Batch uninstall finished: $ok/${targets.size} succeeded."
+                                selectedPkgs = emptySet()
+                                batchBusy = false
+                                refreshTick++
+                            }
+                        }
+                    ) { Text(if (batchBusy) "Working..." else "Uninstall All", fontSize = 11.sp) }
+                    OutlinedButton(
+                        enabled = !batchBusy,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        onClick = {
+                            batchBusy = true
+                            val targets = apps.filter { it.packageName in selectedPkgs }
+                            scope.launch {
+                                var ok = 0
+                                targets.forEach { app ->
+                                    if (ApkManager.setAppEnabled(app.packageName, enabled = false).success) ok++
+                                }
+                                lastResultBanner = "Froze/disabled $ok/${targets.size} app(s)."
+                                selectedPkgs = emptySet()
+                                batchBusy = false
+                                refreshTick++
+                            }
+                        }
+                    ) { Text("Freeze", fontSize = 11.sp) }
+                    TextButton(onClick = { selectedPkgs = emptySet() }) { Text("Cancel", fontSize = 11.sp) }
                 }
+            }
+        }
 
-                analysis?.let { data ->
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = SurfaceCard,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Usage by Category", fontWeight = FontWeight.Bold, color = AccentCyan)
-                                data.categories.forEach { cat ->
-                                    val frac = if (data.totalScannedBytes > 0) (cat.bytes.toFloat() / data.totalScannedBytes).coerceIn(0f, 1f) else 0f
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("${cat.label} (${cat.count})", fontSize = 13.sp, color = TextPrimary)
-                                            Text(FileUtils.formatBytes(cat.bytes), fontSize = 12.sp, color = TextSecondary)
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(8.dp)
-                                                .clip(RoundedCornerShape(999.dp))
-                                                .background(BgDeep)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth(frac)
-                                                    .fillMaxHeight()
-                                                    .background(Color(cat.colorHex), RoundedCornerShape(999.dp))
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (data.duplicates.isNotEmpty()) {
-                        item {
-                            Text("Duplicate Files (${data.duplicates.size} groups)", fontWeight = FontWeight.Bold, color = AccentAmber, fontSize = 15.sp)
-                        }
-                        items(data.duplicates.take(20), key = { it.hash }) { group ->
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = SurfaceCard,
-                                border = androidx.compose.foundation.BorderStroke(1.dp, AccentAmber.copy(alpha = 0.35f))
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        "${group.files.size} identical copies • ${FileUtils.formatBytes(group.sizeEach)} each",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = AccentAmber
-                                    )
-                                    group.files.forEachIndexed { idx, file ->
-                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(file.name, fontSize = 13.sp, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text(file.path, fontSize = 10.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-                                            if (idx > 0) {
-                                                TextButton(onClick = {
-                                                    scope.launch {
-                                                        val ok = recovery.moveToTrash(file)
-                                                        Toast.makeText(context, if (ok) "Moved duplicate to Recycle Bin" else "Failed", Toast.LENGTH_SHORT).show()
-                                                        analysis = StorageAnalyzer.analyze()
-                                                    }
-                                                }) {
-                                                    Text("Trash", color = AccentRose, fontSize = 12.sp)
-                                                }
-                                            } else {
-                                                Text("Keep", color = AccentGreen, fontSize = 11.sp, modifier = Modifier.padding(end = 8.dp))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    item {
-                        Text("Largest Files", fontWeight = FontWeight.Bold, color = AccentCyan, fontSize = 15.sp)
-                    }
-                    items(data.largestFiles, key = { it.path }) { f ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(SurfaceCard, RoundedCornerShape(12.dp))
-                                .border(1.dp, BorderSubtle, RoundedCornerShape(12.dp))
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(f.name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(f.path, color = TextSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Text(FileUtils.formatBytes(f.size), color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
+        lastResultBanner?.let { msg ->
+            Surface(color = BgDeep, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), shape = RoundedCornerShape(8.dp)) {
+                Row(modifier = Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(msg, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = AccentGreen, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { lastResultBanner = null }, modifier = Modifier.size(22.dp)) {
+                        Icon(Icons.Default.Close, null, tint = TextSecondary, modifier = Modifier.size(14.dp))
                     }
                 }
+            }
+        }
+
+        if (loading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = AccentCyan)
             }
         } else {
-            val filtered = remember(apps, appQuery) {
-                val q = appQuery.trim().lowercase()
-                if (q.isEmpty()) apps else apps.filter { it.appName.lowercase().contains(q) || it.packageName.lowercase().contains(q) }
-            }
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = appQuery,
-                        onValueChange = { appQuery = it },
-                        placeholder = { Text("Search apps...") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(filtered, key = { it.packageName }) { app ->
+                    val checked = app.packageName in selectedPkgs
+                    AppManagerRow(
+                        app = app,
+                        checked = checked,
+                        onToggleCheck = {
+                            selectedPkgs = if (checked) selectedPkgs - app.packageName else selectedPkgs + app.packageName
+                        },
+                        onClick = { selectedApp = app }
                     )
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("System", fontSize = 10.sp, color = TextSecondary)
-                        Switch(checked = includeSystemApps, onCheckedChange = { includeSystemApps = it })
+                }
+            }
+        }
+    }
+
+    selectedApp?.let { app ->
+        AppPowerDialog(
+            app = app,
+            privilege = privilege,
+            backupBeforeUninstall = backupBeforeUninstall,
+            onBackupToggle = { backupBeforeUninstall = it },
+            onActionDone = { msg ->
+                lastResultBanner = msg
+                Toast.makeText(context, msg.take(120), Toast.LENGTH_LONG).show()
+                selectedApp = null
+                refreshTick++
+            },
+            onOpenFolder = onJumpToFolder?.let { cb ->
+                {
+                    val parent = File(app.apkPath).parent
+                    if (!parent.isNullOrBlank()) {
+                        selectedApp = null
+                        cb(parent)
                     }
                 }
-                if (loadingApps) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = AccentCyan)
+            },
+            onDismiss = { selectedApp = null }
+        )
+    }
+}
+
+@Composable
+private fun AppManagerRow(
+    app: AppInfoEntry,
+    checked: Boolean,
+    onToggleCheck: () -> Unit,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val iconBmp = remember(app.packageName) {
+        runCatching { ApkManager.loadAppIcon(context, app.packageName)?.toBitmap(96, 96)?.asImageBitmap() }.getOrNull()
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (checked) Color(0xFF0C3554) else SurfaceCard)
+            .border(1.dp, if (checked) AccentCyan else if (app.isCriticalSystem) AccentRose.copy(alpha = 0.45f) else BorderSubtle, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(checked = checked, onCheckedChange = { onToggleCheck() }, modifier = Modifier.size(30.dp))
+        Spacer(Modifier.width(6.dp))
+        if (iconBmp != null) {
+            Image(bitmap = iconBmp, contentDescription = app.appName, modifier = Modifier.size(38.dp).clip(RoundedCornerShape(9.dp)))
+        } else {
+            Icon(Icons.Default.Android, null, tint = if (app.isSystemApp) AccentAmber else AccentGreen, modifier = Modifier.size(36.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(app.appName, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(app.packageName, color = TextSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
+                TagBadge(app.partitionTag, if (app.isSystemApp) AccentAmber else AccentGreen)
+                if (!app.isInstalledForUser) TagBadge("REMOVED", AccentRose)
+                else if (!app.isEnabled) TagBadge("FROZEN", AccentViolet)
+                if (app.isCriticalSystem) TagBadge("CORE", AccentRose)
+                Text(FileUtils.formatBytes(app.apkSize), color = AccentCyan, fontSize = 10.sp)
+            }
+        }
+        Icon(Icons.Default.ChevronRight, null, tint = TextSecondary)
+    }
+}
+
+@Composable
+private fun AppPowerDialog(
+    app: AppInfoEntry,
+    privilege: PrivilegeMode,
+    backupBeforeUninstall: Boolean,
+    onBackupToggle: (Boolean) -> Unit,
+    onActionDone: (String) -> Unit,
+    onOpenFolder: (() -> Unit)?,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceCard,
+        title = {
+            Column {
+                Text(app.appName, color = AccentCyan, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(app.packageName, fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = TextSecondary)
+            }
+        },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (app.isCriticalSystem) {
+                    Surface(color = AccentRose.copy(alpha = 0.16f), shape = RoundedCornerShape(10.dp), border = androidx.compose.foundation.BorderStroke(1.dp, AccentRose)) {
+                        Text(
+                            "⚠ WARNING: Core Android system package! Removing this may cause crashes or a bootloop.",
+                            color = AccentRose,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(8.dp)
+                        )
                     }
-                } else {
-                    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(filtered, key = { it.packageName }) { app ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(SurfaceCard, RoundedCornerShape(14.dp))
-                                    .border(1.dp, BorderSubtle, RoundedCornerShape(14.dp))
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Android, null, tint = if (app.isSystemApp) AccentAmber else AccentGreen)
-                                Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(app.appName, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${app.packageName} • v${app.versionName}", color = TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${FileUtils.formatBytes(app.apkSize)} • SDK ${app.targetSdk} • ${app.permissionsCount} perms", color = AccentCyan, fontSize = 10.sp)
-                                }
-                                TextButton(onClick = {
-                                    scope.launch {
-                                        val dst = ApkManager.extractApk(app)
-                                        Toast.makeText(context, if (dst != null) "Saved to Download/OmniVault_APKs" else "Extract failed", Toast.LENGTH_SHORT).show()
-                                    }
-                                }) {
-                                    Text("Extract", fontSize = 12.sp)
-                                }
+                }
+                Text("Version: ${app.versionName} (${app.versionCode}) • UID ${app.uid} • SDK ${app.minSdk}–${app.targetSdk}", fontSize = 11.sp, color = TextSecondary)
+                Text("APK: ${app.apkPath}", fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = TextSecondary)
+                Text("Size: ${FileUtils.formatBytes(app.apkSize)} • ${app.permissionsCount} permissions", fontSize = 11.sp, color = AccentCyan)
+
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Backup APK before uninstall", fontSize = 12.sp, color = TextPrimary)
+                    Switch(checked = backupBeforeUninstall, onCheckedChange = onBackupToggle)
+                }
+
+                HorizontalDivider(color = BorderSubtle)
+
+                if (!app.isInstalledForUser) {
+                    Button(
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                val res = ApkManager.restoreApp(app.packageName)
+                                onActionDone("Restore ${app.packageName}: ${res.output.ifBlank { if (res.success) "Success" else "Failed" }}")
                             }
                         }
+                    ) { Text("Restore / Reinstall System App") }
+                } else {
+                    Button(
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentRose, contentColor = Color.White),
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                val res = ApkManager.uninstallApp(context, app, UninstallMode.USER_0, backupBeforeUninstall)
+                                onActionDone("Uninstall (${res.usedMode.label}): ${res.output.ifBlank { if (res.success) "Success" else "Failed" }}")
+                            }
+                        }
+                    ) { Text(if (app.isSystemApp) "Uninstall System App (User 0)" else "Uninstall App") }
+
+                    if (app.isSystemApp) {
+                        OutlinedButton(
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    val res = ApkManager.uninstallApp(context, app, UninstallMode.ROOT_HARD_REMOVE, backupBeforeUninstall)
+                                    onActionDone("Hard Remove (${res.usedMode.label}): ${res.output}")
+                                }
+                            }
+                        ) { Text("Hard Remove System APK (Root su)", color = AccentRose, fontSize = 12.sp) }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    val res = ApkManager.setAppEnabled(app.packageName, !app.isEnabled)
+                                    onActionDone("${if (app.isEnabled) "Freeze" else "Enable"}: ${res.output.ifBlank { if (res.success) "Done" else "Failed" }}")
+                                }
+                            }
+                        ) { Text(if (app.isEnabled) "Freeze" else "Enable", fontSize = 12.sp) }
+                        OutlinedButton(
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    val res = ApkManager.forceStop(app.packageName)
+                                    onActionDone("Force stop: ${res.output.ifBlank { if (res.success) "Stopped" else "Failed" }}")
+                                }
+                            }
+                        ) { Text("Force Stop", fontSize = 12.sp) }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    val res = ApkManager.clearAppData(app.packageName)
+                                    onActionDone("Clear data: ${res.output.ifBlank { if (res.success) "Cleared" else "Failed" }}")
+                                }
+                            }
+                        ) { Text("Clear Data", fontSize = 12.sp) }
+                        OutlinedButton(
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                scope.launch {
+                                    val dst = ApkManager.extractApk(app)
+                                    Toast.makeText(context, if (dst != null) "Saved to Download/OmniVault_APKs" else "Extract failed", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        ) { Text("Backup APK", fontSize = 12.sp) }
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (onOpenFolder != null && app.apkPath.isNotEmpty()) {
+                        TextButton(modifier = Modifier.weight(1f), onClick = onOpenFolder) {
+                            Text("Open APK Folder", fontSize = 11.sp)
+                        }
+                    }
+                    TextButton(modifier = Modifier.weight(1f), onClick = { FileUtils.openAppDetailsSettings(context, app.packageName) }) {
+                        Text("Android App Info", fontSize = 11.sp)
+                    }
+                }
+
+                if (app.permissions.isNotEmpty()) {
+                    HorizontalDivider(color = BorderSubtle)
+                    Text("Permissions (${app.permissions.size}):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AccentAmber)
+                    app.permissions.take(20).forEach { p ->
+                        Text("• ${p.substringAfterLast('.')}", fontSize = 10.sp, color = TextSecondary)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
+}
+
+@Composable
+private fun ShellConsoleTab() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var cmd by remember { mutableStateOf("id && uname -a") }
+    var useRoot by remember { mutableStateOf(ApkManager.isRootAvailable()) }
+    var output by remember { mutableStateOf("Ready. Privilege: ${ApkManager.detectPrivilegeMode().label}\n") }
+    var running by remember { mutableStateOf(false) }
+
+    val presets = listOf(
+        "id & OS" to "id && getprop ro.build.version.release && uname -a",
+        "Disk" to "df -h",
+        "Sys APKs" to "pm list packages -s | head -n 50",
+        "User APKs" to "pm list packages -3",
+        "Removed" to "pm list packages -u | head -n 50",
+        "IP Addr" to "ip addr show",
+        "Mounts" to "mount | head -n 40",
+        "/system/app" to "ls -la /system/app"
+    )
+
+    Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Shell / Root Console", fontWeight = FontWeight.Bold, color = AccentCyan, fontSize = 16.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Use su", fontSize = 11.sp, color = TextSecondary)
+                Switch(checked = useRoot, onCheckedChange = { useRoot = it })
+            }
+        }
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            presets.forEach { (label, command) ->
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = SurfaceCard,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle),
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { cmd = command }
+                ) {
+                    Text(label, fontSize = 11.sp, color = AccentCyan, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = cmd,
+                onValueChange = { cmd = it },
+                placeholder = { Text("Enter shell command...") },
+                singleLine = true,
+                textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
+                modifier = Modifier.weight(1f)
+            )
+            Button(
+                enabled = !running && cmd.isNotBlank(),
+                onClick = {
+                    val toRun = cmd.trim()
+                    running = true
+                    scope.launch {
+                        val res = ApkManager.runShellCommand(toRun, preferRoot = useRoot)
+                        output += "\n$ [${res.usedMode.label}] $toRun\n${res.output.ifBlank { "(exit ${res.exitCode})" }}\n"
+                        running = false
+                    }
+                }
+            ) { Text(if (running) "..." else "Run") }
+        }
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .background(Color(0xFF030712), RoundedCornerShape(12.dp))
+                .border(1.dp, BorderSubtle, RoundedCornerShape(12.dp))
+                .verticalScroll(rememberScrollState())
+                .padding(10.dp)
+        ) {
+            Text(output, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = AccentGreen)
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = { FileUtils.copyToClipboard(context, "Shell Output", output) }) { Text("Copy Output") }
+            TextButton(onClick = { output = "Cleared.\n" }) { Text("Clear", color = AccentRose) }
+        }
+    }
+}
+
+@Composable
+private fun DeviceInfoTab() {
+    val context = LocalContext.current
+    val app = OmniVaultApp.instance
+    val net = remember { FileUtils.getNetworkStatus(context) }
+    val priv = remember { ApkManager.detectPrivilegeMode() }
+    val memInfo = remember {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+    }
+    val batteryPct = remember {
+        val bm = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = bm?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = bm?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        if (level >= 0 && scale > 0) (level * 100 / scale) else -1
+    }
+    val internalStat = remember {
+        runCatching { StatFs(Environment.getExternalStorageDirectory().absolutePath) }.getOrNull()
+    }
+    var crashLog by remember { mutableStateOf(app.readLastCrashLog()) }
+
+    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            InfoCard("Device & OS") {
+                InfoRow("App Version", "${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})")
+                InfoRow("Device", "${Build.MANUFACTURER} ${Build.MODEL}")
+                InfoRow("Android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                InfoRow("Security Patch", Build.VERSION.SECURITY_PATCH)
+                InfoRow("ABI", Build.SUPPORTED_ABIS.joinToString(", "))
+                InfoRow("Privilege Engine", priv.label)
+                InfoRow("Battery", if (batteryPct >= 0) "$batteryPct%" else "—")
+            }
+        }
+        item {
+            InfoCard("Memory & Storage") {
+                InfoRow("RAM Total", FileUtils.formatBytes(memInfo.totalMem))
+                InfoRow("RAM Available", FileUtils.formatBytes(memInfo.availMem))
+                if (internalStat != null) {
+                    InfoRow("Storage Total", FileUtils.formatBytes(internalStat.totalBytes))
+                    InfoRow("Storage Free", FileUtils.formatBytes(internalStat.availableBytes))
+                }
+            }
+        }
+        item {
+            InfoCard("Network") {
+                InfoRow("Interface", net.interfaceLabel)
+                InfoRow("Primary IP", net.primaryIp ?: "None")
+                InfoRow("All LAN IPs", net.allIps.joinToString(", ").ifBlank { "None" })
+                InfoRow("Wi-Fi Active", if (net.isWifiConnected) "Yes" else "No")
+            }
+        }
+        item {
+            InfoCard("Diagnostics & Crash Log") {
+                if (crashLog == null) {
+                    Text("No crashes recorded.", fontSize = 12.sp, color = AccentGreen)
+                } else {
+                    Text(
+                        crashLog!!.take(2000),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        color = AccentRose,
+                        modifier = Modifier.fillMaxWidth().background(BgDeep, RoundedCornerShape(8.dp)).padding(8.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { FileUtils.copyToClipboard(context, "Crash Log", crashLog!!) }) { Text("Copy Log") }
+                        TextButton(onClick = { app.clearLastCrashLog(); crashLog = null }) { Text("Clear", color = AccentRose) }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun InfoCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = SurfaceCard,
+        border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, fontWeight = FontWeight.Bold, color = AccentCyan, fontSize = 14.sp)
+            HorizontalDivider(color = BorderSubtle)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, fontSize = 12.sp, color = TextSecondary)
+        Text(value, fontSize = 12.sp, color = TextPrimary, fontWeight = FontWeight.SemiBold)
     }
 }

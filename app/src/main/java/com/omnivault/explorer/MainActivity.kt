@@ -16,6 +16,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.omnivault.explorer.core.FileUtils
+import com.omnivault.explorer.ui.components.AudioPlayerDialog
+import com.omnivault.explorer.ui.components.VideoPlayerDialog
 import com.omnivault.explorer.ui.screens.*
 import com.omnivault.explorer.ui.theme.*
 
@@ -43,6 +46,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             OmniVaultTheme {
                 var currentTab by remember { mutableStateOf(NavTab.FILES) }
+                var toolsInitialTab by remember { mutableStateOf(0) }
+                var pendingFolderJump by remember { mutableStateOf<String?>(null) }
+
+                val incomingRemotePlay by OmniVaultApp.instance.incomingRemotePlay.collectAsState()
 
                 LaunchedEffect(openTvRequested.value) {
                     if (openTvRequested.value) {
@@ -77,13 +84,43 @@ class MainActivity : ComponentActivity() {
                         when (currentTab) {
                             NavTab.FILES -> FilesScreen(
                                 onOpenAccessTab = { currentTab = NavTab.ACCESS },
-                                onOpenTvTab = { currentTab = NavTab.TV }
+                                onOpenTvTab = { currentTab = NavTab.TV },
+                                onOpenAppsManager = {
+                                    toolsInitialTab = 1
+                                    currentTab = NavTab.TOOLS
+                                },
+                                externalPathToOpen = pendingFolderJump,
+                                onExternalPathConsumed = { pendingFolderJump = null }
                             )
                             NavTab.TV -> TvShareScreen()
                             NavTab.RECOVERY -> RecoveryScreen()
-                            NavTab.TOOLS -> ToolsScreen()
+                            NavTab.TOOLS -> ToolsScreen(
+                                initialTab = toolsInitialTab,
+                                onJumpToFolder = { folder ->
+                                    pendingFolderJump = folder
+                                    currentTab = NavTab.FILES
+                                }
+                            )
                             NavTab.ACCESS -> AccessScreen()
                         }
+                    }
+                }
+
+                // Hands-free incoming cast receiver: auto-plays when another OmniVault device pushes media
+                incomingRemotePlay?.let { req ->
+                    val isAudio = req.mimeType.startsWith("audio/") || FileUtils.isAudio(req.title)
+                    if (isAudio) {
+                        AudioPlayerDialog(
+                            urlOverride = req.url,
+                            titleOverride = "${req.title} (from ${req.sender})",
+                            onDismiss = { OmniVaultApp.instance.consumeRemotePlay() }
+                        )
+                    } else {
+                        VideoPlayerDialog(
+                            urlOverride = req.url,
+                            titleOverride = "${req.title} (from ${req.sender})",
+                            onDismiss = { OmniVaultApp.instance.consumeRemotePlay() }
+                        )
                     }
                 }
             }
@@ -113,6 +150,7 @@ class MainActivity : ComponentActivity() {
             perms.add(Manifest.permission.READ_MEDIA_IMAGES)
             perms.add(Manifest.permission.READ_MEDIA_VIDEO)
             perms.add(Manifest.permission.READ_MEDIA_AUDIO)
+            perms.add(Manifest.permission.NEARBY_WIFI_DEVICES)
         } else {
             perms.add(Manifest.permission.READ_EXTERNAL_STORAGE)
             if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) {

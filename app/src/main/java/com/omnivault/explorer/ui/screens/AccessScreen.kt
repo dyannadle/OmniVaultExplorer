@@ -158,10 +158,12 @@ fun AccessScreen() {
                     Text("Android 16 / 17 Capability Matrix", fontWeight = FontWeight.Bold, color = AccentCyan, fontSize = 15.sp)
                     MatrixRow("Hidden files (.dotfiles, .nomedia)", "Works", AccentGreen)
                     MatrixRow("TV Local Host & Phone↔TV Link Sync", "Works", AccentGreen)
+                    MatrixRow("Same-Network Device Scan & DLNA Cast", "Works", AccentGreen)
                     MatrixRow("Recycle Bin, MediaStore Trash & Cache Scan", "Works", AccentGreen)
                     MatrixRow("Storage Analyzer, Duplicates, ZIP, APK, Hex", "Works", AccentGreen)
+                    MatrixRow("Uninstall / Freeze System APKs", "Shizuku / Root", AccentCyan)
                     MatrixRow("Android/data & Android/obb", "Via Shizuku*", AccentAmber)
-                    MatrixRow("/system, /data/data & raw block undelete", "Root only", AccentRose)
+                    MatrixRow("/system, /data/data & hard APK delete", "Root only", AccentRose)
                     Text(
                         "*Some OEM Android 16/17 updates restrict writing inside specific Android/data subfolders even via ADB shell.",
                         fontSize = 11.sp,

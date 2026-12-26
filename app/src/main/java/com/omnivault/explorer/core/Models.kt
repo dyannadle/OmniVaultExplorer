@@ -143,11 +143,92 @@ data class AppInfoEntry(
     val appName: String,
     val packageName: String,
     val versionName: String,
+    val versionCode: Long = 0L,
     val apkPath: String,
+    val splitApkPaths: List<String> = emptyList(),
+    val dataDir: String = "",
     val apkSize: Long,
     val isSystemApp: Boolean,
+    val isUpdatedSystemApp: Boolean = false,
+    val isEnabled: Boolean = true,
+    val isInstalledForUser: Boolean = true,
     val targetSdk: Int,
-    val permissionsCount: Int
+    val minSdk: Int = 0,
+    val uid: Int = 0,
+    val permissionsCount: Int,
+    val permissions: List<String> = emptyList(),
+    val partitionTag: String = "USER",
+    val lastUpdateTime: Long = 0L,
+    val isCriticalSystem: Boolean = false
+)
+
+enum class AppFilter(val label: String) {
+    ALL("All"),
+    USER("User"),
+    SYSTEM("System"),
+    DISABLED("Disabled"),
+    UNINSTALLED("Removed")
+}
+
+enum class NetworkDeviceType(val label: String) {
+    DLNA_TV("Smart TV (DLNA)"),
+    OMNIVAULT_PEER("OmniVault Device"),
+    ROKU_TV("Roku TV"),
+    CAST_DEVICE("Google Cast / DIAL"),
+    WEB_TV("Network TV / Box"),
+    PC_SHARE("PC / File Server"),
+    UNKNOWN("LAN Device")
+}
+
+data class NetworkDevice(
+    val id: String,
+    val name: String,
+    val ip: String,
+    val port: Int = 0,
+    val type: NetworkDeviceType = NetworkDeviceType.UNKNOWN,
+    val manufacturer: String = "",
+    val model: String = "",
+    val avTransportUrl: String? = null,
+    val renderingControlUrl: String? = null,
+    val dialAppUrl: String? = null,
+    val omniVaultUrl: String? = null,
+    val supportsDirectPlay: Boolean = false,
+    val supportsBrowseFiles: Boolean = false,
+    val discoverySource: String = "LAN",
+    val lastSeenAt: Long = System.currentTimeMillis()
+)
+
+data class CastSessionState(
+    val device: NetworkDevice? = null,
+    val title: String = "",
+    val mediaUrl: String = "",
+    val mimeType: String = "",
+    val isPlaying: Boolean = false,
+    val positionSec: Int = 0,
+    val durationSec: Int = 0,
+    val volume: Int = 50,
+    val isMuted: Boolean = false,
+    val statusMessage: String = "",
+    val error: String? = null
+)
+
+data class RemotePlayRequest(
+    val id: String,
+    val url: String,
+    val title: String,
+    val mimeType: String,
+    val sender: String,
+    val timestamp: Long
+)
+
+data class NetworkStatusInfo(
+    val isWifiConnected: Boolean = false,
+    val isHotspotLikely: Boolean = false,
+    val isCellularOnly: Boolean = false,
+    val primaryIp: String? = null,
+    val allIps: List<String> = emptyList(),
+    val interfaceLabel: String = "Offline",
+    val warning: String? = null
 )
 
 enum class SortMode(val label: String) {

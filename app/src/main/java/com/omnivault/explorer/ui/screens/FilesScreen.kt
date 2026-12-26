@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -57,7 +58,10 @@ import java.util.UUID
 @Composable
 fun FilesScreen(
     onOpenAccessTab: () -> Unit,
-    onOpenTvTab: () -> Unit
+    onOpenTvTab: () -> Unit,
+    onOpenAppsManager: () -> Unit = {},
+    externalPathToOpen: String? = null,
+    onExternalPathConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val app = OmniVaultApp.instance
@@ -77,6 +81,13 @@ fun FilesScreen(
 
     fun navigateTo(path: String) {
         tabs = tabs.mapIndexed { i, t -> if (i == safeTabIdx) t.copy(path = path) else t }
+    }
+
+    LaunchedEffect(externalPathToOpen) {
+        if (!externalPathToOpen.isNullOrBlank()) {
+            navigateTo(externalPathToOpen)
+            onExternalPathConsumed()
+        }
     }
 
     var showHidden by remember { mutableStateOf(true) }
@@ -114,6 +125,9 @@ fun FilesScreen(
     var hexViewTarget by remember { mutableStateOf<Pair<File, String?>?>(null) }
     var imageViewTarget by remember { mutableStateOf<Pair<File, String?>?>(null) }
     var videoViewTarget by remember { mutableStateOf<Pair<File, String?>?>(null) }
+    var audioViewTarget by remember { mutableStateOf<Pair<File, String?>?>(null) }
+    var castFileTarget by remember { mutableStateOf<Pair<File, String?>?>(null) }
+    var apkInspectTarget by remember { mutableStateOf<File?>(null) }
     var checksumTarget by remember { mutableStateOf<Pair<FileEntry, File?>?>(null) }
     var statsEntry by remember { mutableStateOf<FileEntry?>(null) }
     var zipViewFile by remember { mutableStateOf<File?>(null) }
@@ -452,6 +466,12 @@ fun FilesScreen(
                         QuickChip("Root /", accent = AccentRose) {
                             navigateTo("/"); selectedPaths = emptySet(); activeFilter = FileFilter.ALL
                         }
+                        QuickChip("System APKs", accent = AccentRose) {
+                            onOpenAppsManager()
+                        }
+                        QuickChip("TV Devices", accent = AccentGreen) {
+                            onOpenTvTab()
+                        }
                         volumes.filter { !it.isPrimary }.forEach { vol ->
                             QuickChip(vol.label, accent = AccentGreen) {
                                 navigateTo(vol.path); selectedPaths = emptySet(); activeFilter = FileFilter.ALL
@@ -743,7 +763,10 @@ fun FilesScreen(
             containerColor = SurfaceCard,
             title = { Text(entry.name, color = AccentCyan, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(
+                    modifier = Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
                         "${FileUtils.formatBytes(entry.size)}  •  ${FileUtils.formatDate(entry.lastModified)}" +
                             if (entry.source == FileSource.SHIZUKU) "  •  Shizuku" else "",
@@ -756,15 +779,43 @@ fun FilesScreen(
                             stageEntryForLocalAction(entry) { FileUtils.openFileWithSystem(context, it) }
                         }
                         if (FileUtils.isVideo(entry.name)) {
-                            ActionRow(Icons.Default.PlayCircle, "Play Video (in-app)") {
+                            ActionRow(Icons.Default.PlayCircle, "Play Video (in-app)", tint = AccentCyan) {
                                 actionEntry = null
                                 stageEntryForLocalAction(entry) { videoViewTarget = it to entry.name }
+                            }
+                            ActionRow(Icons.Default.Cast, "Play on TV (Direct Cast)", tint = AccentGreen) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { castFileTarget = it to entry.name }
+                            }
+                            ActionRow(Icons.Default.OndemandVideo, "Open in External Player (VLC / MX)", tint = AccentAmber) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { FileUtils.openExternalVideoPlayer(context, it) }
+                            }
+                        }
+                        if (FileUtils.isAudio(entry.name)) {
+                            ActionRow(Icons.Default.MusicNote, "Play Audio (in-app)", tint = AccentViolet) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { audioViewTarget = it to entry.name }
+                            }
+                            ActionRow(Icons.Default.Cast, "Play Audio on TV (Direct Cast)", tint = AccentGreen) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { castFileTarget = it to entry.name }
                             }
                         }
                         if (FileUtils.isImage(entry.name)) {
                             ActionRow(Icons.Default.Image, "Preview Image") {
                                 actionEntry = null
                                 stageEntryForLocalAction(entry) { imageViewTarget = it to entry.name }
+                            }
+                            ActionRow(Icons.Default.Cast, "Cast Image to TV", tint = AccentGreen) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { castFileTarget = it to entry.name }
+                            }
+                        }
+                        if (FileUtils.isApk(entry.name)) {
+                            ActionRow(Icons.Default.Android, "Inspect / Install / Uninstall APK", tint = AccentGreen) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { apkInspectTarget = it }
                             }
                         }
                         if (FileUtils.isTextLike(entry.name)) {
@@ -970,7 +1021,10 @@ fun FilesScreen(
     }
     hexViewTarget?.let { (f, title) -> HexViewerDialog(f, title) { hexViewTarget = null } }
     imageViewTarget?.let { (f, title) -> ImagePreviewDialog(f, title) { imageViewTarget = null } }
-    videoViewTarget?.let { (f, title) -> VideoPlayerDialog(f, title) { videoViewTarget = null } }
+    videoViewTarget?.let { (f, title) -> VideoPlayerDialog(file = f, titleOverride = title) { videoViewTarget = null } }
+    audioViewTarget?.let { (f, title) -> AudioPlayerDialog(file = f, titleOverride = title) { audioViewTarget = null } }
+    castFileTarget?.let { (f, title) -> CastToDeviceDialog(file = f, titleOverride = title, onDismiss = { castFileTarget = null }) }
+    apkInspectTarget?.let { apk -> ApkInspectorDialog(apkFile = apk, onDone = { refreshTick++ }, onDismiss = { apkInspectTarget = null }) }
     checksumTarget?.let { (entry, local) -> ChecksumsDialog(entry, local) { checksumTarget = null } }
     statsEntry?.let { entry -> PathStatsDialog(entry) { statsEntry = null } }
     zipViewFile?.let { f ->

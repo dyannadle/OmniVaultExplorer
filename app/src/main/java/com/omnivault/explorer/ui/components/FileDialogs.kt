@@ -265,7 +265,46 @@ fun ImagePreviewDialog(file: File, titleOverride: String? = null, onDismiss: () 
 }
 
 @Composable
-fun VideoPlayerDialog(file: File, titleOverride: String? = null, onDismiss: () -> Unit) {
+fun VideoPlayerDialog(
+    file: File? = null,
+    urlOverride: String? = null,
+    titleOverride: String? = null,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
+    var mediaPlayerRef by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var positionMs by remember { mutableStateOf(0) }
+    var durationMs by remember { mutableStateOf(0) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var speed by remember { mutableStateOf(1f) }
+    var showCastPicker by remember { mutableStateOf(false) }
+    var prepared by remember { mutableStateOf(false) }
+
+    val displayTitle = titleOverride ?: file?.name ?: urlOverride ?: "Video"
+
+    LaunchedEffect(isPlaying, prepared) {
+        while (prepared) {
+            runCatching {
+                videoViewRef?.let { vv ->
+                    positionMs = vv.currentPosition
+                    if (durationMs <= 0 && vv.duration > 0) durationMs = vv.duration
+                    isPlaying = vv.isPlaying
+                }
+            }
+            kotlinx.coroutines.delay(500)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { videoViewRef?.stopPlayback() }
+            mediaPlayerRef = null
+            videoViewRef = null
+        }
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -273,27 +312,40 @@ fun VideoPlayerDialog(file: File, titleOverride: String? = null, onDismiss: () -
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(12.dp),
+                .padding(10.dp),
             shape = RoundedCornerShape(20.dp),
             color = BgDeep
         ) {
-            Column(modifier = Modifier.fillMaxSize().padding(10.dp)) {
+            Column(modifier = Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        titleOverride ?: file.name,
+                        displayTitle,
                         color = AccentCyan,
                         fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
+                    IconButton(onClick = {
+                        runCatching { videoViewRef?.pause() }
+                        isPlaying = false
+                        showCastPicker = true
+                    }) {
+                        Icon(Icons.Default.Cast, "Cast to TV", tint = AccentGreen)
+                    }
+                    if (file != null) {
+                        IconButton(onClick = { FileUtils.openExternalVideoPlayer(context, file) }) {
+                            Icon(Icons.Default.OpenInNew, "External Player", tint = AccentAmber)
+                        }
+                    }
                     TextButton(onClick = onDismiss) { Text("Close") }
                 }
-                Spacer(Modifier.height(6.dp))
+
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -301,24 +353,295 @@ fun VideoPlayerDialog(file: File, titleOverride: String? = null, onDismiss: () -
                         .background(androidx.compose.ui.graphics.Color.Black, RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { ctx ->
-                            VideoView(ctx).apply {
-                                val controller = MediaController(ctx)
-                                controller.setAnchorView(this)
-                                setMediaController(controller)
-                                setVideoURI(Uri.fromFile(file))
-                                setOnPreparedListener { mp ->
-                                    mp.isLooping = false
-                                    start()
+                    if (errorMessage != null) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Default.ErrorOutline, null, tint = AccentAmber, modifier = Modifier.size(44.dp))
+                            Text(errorMessage!!, color = TextPrimary, fontSize = 13.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (file != null) {
+                                    Button(onClick = { FileUtils.openExternalVideoPlayer(context, file) }) {
+                                        Text("Open in VLC / MX Player")
+                                    }
+                                }
+                                OutlinedButton(onClick = { showCastPicker = true }) {
+                                    Icon(Icons.Default.Cast, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Play on TV")
                                 }
                             }
                         }
-                    )
+                    } else {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                VideoView(ctx).apply {
+                                    videoViewRef = this
+                                    val targetUri = when {
+                                        !urlOverride.isNullOrBlank() -> Uri.parse(urlOverride)
+                                        file != null -> FileUtils.getSafeUriForFile(ctx, file)
+                                        else -> null
+                                    }
+                                    if (targetUri == null) {
+                                        errorMessage = "Missing video source."
+                                        return@apply
+                                    }
+                                    setOnPreparedListener { mp ->
+                                        mediaPlayerRef = mp
+                                        mp.isLooping = false
+                                        durationMs = runCatching { mp.duration }.getOrDefault(0)
+                                        prepared = true
+                                        isPlaying = true
+                                        runCatching { start() }
+                                    }
+                                    setOnCompletionListener { isPlaying = false }
+                                    setOnErrorListener { _, what, extra ->
+                                        prepared = false
+                                        isPlaying = false
+                                        errorMessage = "This video codec/format couldn't be played by the built-in player (err $what/$extra). Try VLC/MX Player or Cast directly to your Smart TV."
+                                        true
+                                    }
+                                    try {
+                                        setVideoURI(targetUri)
+                                    } catch (t: Throwable) {
+                                        errorMessage = "Could not open video: ${t.message}"
+                                    }
+                                }
+                            }
+                        )
+                        if (!prepared && errorMessage == null) {
+                            CircularProgressIndicator(color = AccentCyan)
+                        }
+                    }
+                }
+
+                // Custom crash-safe transport controls
+                if (errorMessage == null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(SurfaceCard, RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        if (durationMs > 0) {
+                            Slider(
+                                value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat()),
+                                onValueChange = { pos ->
+                                    positionMs = pos.toInt()
+                                    runCatching { videoViewRef?.seekTo(positionMs) }
+                                },
+                                valueRange = 0f..durationMs.toFloat(),
+                                modifier = Modifier.height(22.dp)
+                            )
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(FileUtils.formatDuration(positionMs / 1000), fontSize = 10.sp, color = TextSecondary)
+                                Text(FileUtils.formatDuration(durationMs / 1000), fontSize = 10.sp, color = TextSecondary)
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(onClick = {
+                                val next = when {
+                                    speed < 1f -> 1f
+                                    speed == 1f -> 1.25f
+                                    speed == 1.25f -> 1.5f
+                                    speed == 1.5f -> 2f
+                                    else -> 0.75f
+                                }
+                                speed = next
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                                    runCatching {
+                                        mediaPlayerRef?.playbackParams = mediaPlayerRef!!.playbackParams.setSpeed(next)
+                                    }
+                                }
+                            }) {
+                                Text("${speed}x", color = AccentCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            IconButton(onClick = {
+                                val target = (positionMs - 10_000).coerceAtLeast(0)
+                                positionMs = target
+                                runCatching { videoViewRef?.seekTo(target) }
+                            }) {
+                                Icon(Icons.Default.Replay10, "Back 10s", tint = TextPrimary)
+                            }
+                            FilledIconButton(
+                                onClick = {
+                                    runCatching {
+                                        videoViewRef?.let { vv ->
+                                            if (vv.isPlaying) { vv.pause(); isPlaying = false }
+                                            else { vv.start(); isPlaying = true }
+                                        }
+                                    }
+                                },
+                                colors = IconButtonDefaults.filledIconButtonColors(containerColor = AccentCyan, contentColor = BgDeep)
+                            ) {
+                                Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "Play/Pause")
+                            }
+                            IconButton(onClick = {
+                                val target = if (durationMs > 0) (positionMs + 10_000).coerceAtMost(durationMs) else positionMs + 10_000
+                                positionMs = target
+                                runCatching { videoViewRef?.seekTo(target) }
+                            }) {
+                                Icon(Icons.Default.Forward10, "Forward 10s", tint = TextPrimary)
+                            }
+                            IconButton(onClick = {
+                                runCatching { videoViewRef?.pause() }
+                                isPlaying = false
+                                showCastPicker = true
+                            }) {
+                                Icon(Icons.Default.Tv, "Cast to TV", tint = AccentGreen)
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+
+    if (showCastPicker) {
+        CastToDeviceDialog(
+            file = file,
+            urlOverride = urlOverride,
+            titleOverride = displayTitle,
+            onDismiss = { showCastPicker = false }
+        )
+    }
+}
+
+@Composable
+fun AudioPlayerDialog(
+    file: File? = null,
+    urlOverride: String? = null,
+    titleOverride: String? = null,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var player by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var positionMs by remember { mutableStateOf(0) }
+    var durationMs by remember { mutableStateOf(0) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var showCastPicker by remember { mutableStateOf(false) }
+    val displayTitle = titleOverride ?: file?.name ?: "Audio"
+
+    DisposableEffect(file?.absolutePath, urlOverride) {
+        val mp = android.media.MediaPlayer()
+        player = mp
+        try {
+            if (!urlOverride.isNullOrBlank()) {
+                mp.setDataSource(urlOverride)
+            } else if (file != null) {
+                mp.setDataSource(context, FileUtils.getSafeUriForFile(context, file))
+            }
+            mp.setOnPreparedListener {
+                durationMs = it.duration
+                it.start()
+                isPlaying = true
+            }
+            mp.setOnCompletionListener { isPlaying = false }
+            mp.setOnErrorListener { _, _, _ ->
+                errorMsg = "Could not decode this audio format."
+                isPlaying = false
+                true
+            }
+            mp.prepareAsync()
+        } catch (t: Throwable) {
+            errorMsg = t.message ?: "Audio playback error"
+        }
+        onDispose {
+            runCatching { mp.stop() }
+            runCatching { mp.release() }
+            player = null
+        }
+    }
+
+    LaunchedEffect(isPlaying) {
+        while (isPlaying) {
+            runCatching { positionMs = player?.currentPosition ?: 0 }
+            kotlinx.coroutines.delay(500)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceCard,
+        title = {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(displayTitle, color = AccentCyan, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                IconButton(onClick = { showCastPicker = true }) {
+                    Icon(Icons.Default.Cast, "Cast to TV", tint = AccentGreen)
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .background(AccentViolet.copy(alpha = 0.16f), RoundedCornerShape(18.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.MusicNote, null, tint = AccentViolet, modifier = Modifier.size(38.dp))
+                }
+                if (errorMsg != null) {
+                    Text(errorMsg!!, color = AccentRose, fontSize = 12.sp)
+                } else {
+                    if (durationMs > 0) {
+                        Slider(
+                            value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat()),
+                            onValueChange = {
+                                positionMs = it.toInt()
+                                runCatching { player?.seekTo(positionMs) }
+                            },
+                            valueRange = 0f..durationMs.toFloat()
+                        )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(FileUtils.formatDuration(positionMs / 1000), fontSize = 11.sp, color = TextSecondary)
+                            Text(FileUtils.formatDuration(durationMs / 1000), fontSize = 11.sp, color = TextSecondary)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = {
+                            val t = (positionMs - 10_000).coerceAtLeast(0)
+                            positionMs = t
+                            runCatching { player?.seekTo(t) }
+                        }) { Icon(Icons.Default.Replay10, "Back 10s", tint = TextPrimary) }
+                        FilledIconButton(
+                            onClick = {
+                                runCatching {
+                                    player?.let { mp ->
+                                        if (mp.isPlaying) { mp.pause(); isPlaying = false }
+                                        else { mp.start(); isPlaying = true }
+                                    }
+                                }
+                            },
+                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = AccentCyan, contentColor = BgDeep)
+                        ) { Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "Play/Pause") }
+                        IconButton(onClick = {
+                            val t = if (durationMs > 0) (positionMs + 10_000).coerceAtMost(durationMs) else positionMs + 10_000
+                            positionMs = t
+                            runCatching { player?.seekTo(t) }
+                        }) { Icon(Icons.Default.Forward10, "Forward 10s", tint = TextPrimary) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
+
+    if (showCastPicker) {
+        CastToDeviceDialog(
+            file = file,
+            urlOverride = urlOverride,
+            titleOverride = displayTitle,
+            onDismiss = { showCastPicker = false }
+        )
     }
 }
 

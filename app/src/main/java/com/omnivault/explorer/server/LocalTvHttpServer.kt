@@ -1,7 +1,9 @@
 package com.omnivault.explorer.server
 
 import android.os.Build
+import com.omnivault.explorer.BuildConfig
 import com.omnivault.explorer.core.FileUtils
+import com.omnivault.explorer.core.RemotePlayRequest
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -9,21 +11,29 @@ import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketException
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Lightweight embedded HTTP/1.1 server supporting:
- * - HTTP 206 Partial Content streaming (smooth video/audio scrubbing on smart TVs)
+ * Hardened embedded HTTP/1.1 server supporting:
+ * - Crash-safe HTTP 206 Partial Content streaming (large 4GB+ movies, suffix/open ranges, broken-pipe safe)
+ * - DLNA streaming headers (transferMode.dlna.org, contentFeatures.dlna.org) for Smart TVs
+ * - CORS headers for cross-device / browser playback
  * - Directory listing with hidden files toggle
  * - Safe canonical path traversal protection
+ * - Peer discovery & info endpoint (/api/info)
+ * - Direct Remote Play endpoint (/api/remote/play) for zero-touch playback on OmniVault TV/phone peers
  * - Live Phone <-> TV Link & Clipboard JSON API
  * - Optional 4-digit PIN authentication via session cookie
  * - Optional file upload from TV/PC browser
@@ -34,14 +44,20 @@ class LocalTvHttpServer(
     private val linkStore: LinkBridgeStore,
     private val pinCode: String?,
     private val allowUpload: Boolean,
-    private val onClientActivity: (String) -> Unit = {}
+    private val onClientActivity: (String) -> Unit = {},
+    private val onRemotePlayRequest: (RemotePlayRequest) -> Unit = {}
 ) {
     private val running = AtomicBoolean(false)
     private var serverSocket: ServerSocket? = null
     private val executor = Executors.newCachedThreadPool()
     private val validTokens = mutableSetOf<String>()
-    private val canonicalRoot: String = rootDir.canonicalPath
+    private val canonicalRoot: String = try {
+        rootDir.canonicalPath
+    } catch (_: Throwable) {
+        rootDir.absolutePath
+    }
     private val deviceLabel = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
+    private val lastActivityAt = AtomicLong(0L)
 
     fun start() {
         if (!running.compareAndSet(false, true)) return
@@ -53,7 +69,11 @@ class LocalTvHttpServer(
             while (running.get()) {
                 try {
                     val socket = ss.accept()
-                    executor.execute { handleClient(socket) }
+                    try {
+                        executor.execute { handleClientSafely(socket) }
+                    } catch (_: RejectedExecutionException) {
+                        runCatching { socket.close() }
+                    }
                 } catch (_: Throwable) {
                     if (!running.get()) break
                 }
@@ -67,35 +87,100 @@ class LocalTvHttpServer(
             serverSocket?.close()
         } catch (_: Throwable) {
         }
-        executor.shutdownNow()
+        serverSocket = null
+        try {
+            executor.shutdownNow()
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun reportActivity(message: String, force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        val prev = lastActivityAt.get()
+        if (force || now - prev > 1200L) {
+            if (lastActivityAt.compareAndSet(prev, now) || force) {
+                try {
+                    onClientActivity(message)
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
+    private fun handleClientSafely(socket: Socket) {
+        try {
+            handleClient(socket)
+        } catch (_: SocketException) {
+            // Normal when a TV or browser aborts/seeks a large video stream mid-chunk
+        } catch (_: IOException) {
+            // Normal broken pipe / client disconnect during streaming
+        } catch (_: Throwable) {
+            // Never allow any background socket error to crash the app
+        } finally {
+            runCatching { socket.close() }
+        }
     }
 
     private fun handleClient(socket: Socket) {
         socket.use { sock ->
-            sock.soTimeout = 30_000
-            val input = BufferedInputStream(sock.getInputStream())
-            val output = BufferedOutputStream(sock.getOutputStream())
+            runCatching {
+                sock.soTimeout = 45_000
+                sock.tcpNoDelay = true
+                sock.sendBufferSize = 256 * 1024
+            }
+            val input = BufferedInputStream(sock.getInputStream(), 16 * 1024)
+            val output = BufferedOutputStream(sock.getOutputStream(), 64 * 1024)
 
             val requestLine = readLineAscii(input) ?: return
-            val parts = requestLine.split(" ")
+            val parts = requestLine.trim().split(Regex("\\s+"))
             if (parts.size < 2) return
             val method = parts[0].uppercase()
             val fullTarget = parts[1]
 
             val headers = mutableMapOf<String, String>()
-            while (true) {
+            var headerCount = 0
+            while (headerCount < 100) {
                 val line = readLineAscii(input) ?: break
                 if (line.isEmpty()) break
+                headerCount++
                 val colon = line.indexOf(':')
                 if (colon > 0) {
                     headers[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
                 }
             }
 
+            if (method == "OPTIONS") {
+                val sb = StringBuilder()
+                sb.append("HTTP/1.1 204 No Content\r\n")
+                sb.append("Access-Control-Allow-Origin: *\r\n")
+                sb.append("Access-Control-Allow-Methods: GET, POST, DELETE, HEAD, OPTIONS\r\n")
+                sb.append("Access-Control-Allow-Headers: Content-Type, Range, X-Filename\r\n")
+                sb.append("Connection: close\r\n\r\n")
+                output.write(sb.toString().toByteArray(StandardCharsets.US_ASCII))
+                output.flush()
+                return
+            }
+
             val remoteIp = sock.inetAddress?.hostAddress ?: "client"
             val pathPart = fullTarget.substringBefore('?')
             val queryParams = parseQuery(fullTarget.substringAfter('?', ""))
-            val contentLength = headers["content-length"]?.toLongOrNull() ?: 0L
+            val contentLength = headers["content-length"]?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+
+            // Public discovery info endpoint so OmniVault peers can auto-detect this device
+            if (pathPart == "/api/info" && (method == "GET" || method == "HEAD")) {
+                val info = JSONObject().apply {
+                    put("app", "OmniVaultExplorer")
+                    put("version", BuildConfig.VERSION_NAME)
+                    put("deviceName", deviceLabel)
+                    put("port", port)
+                    put("pinRequired", !pinCode.isNullOrBlank())
+                    put("allowUpload", allowUpload)
+                    put("supportsRemotePlay", true)
+                    put("supportsBrowse", true)
+                }
+                sendJson(output, 200, info.toString())
+                return
+            }
 
             if (pathPart == "/api/auth" && method == "POST") {
                 val body = readBodyBytes(input, contentLength.coerceAtMost(4096)).toString(StandardCharsets.UTF_8)
@@ -107,7 +192,7 @@ class LocalTvHttpServer(
                 if (pinCode.isNullOrBlank() || providedPin == pinCode) {
                     val token = UUID.randomUUID().toString()
                     synchronized(validTokens) { validTokens.add(token) }
-                    onClientActivity("TV connected ($remoteIp)")
+                    reportActivity("TV connected ($remoteIp)", force = true)
                     sendJson(
                         output, 200, """{"ok":true}""",
                         extraHeaders = mapOf("Set-Cookie" to "ov_token=$token; Path=/; HttpOnly; SameSite=Lax")
@@ -118,7 +203,7 @@ class LocalTvHttpServer(
                 return
             }
 
-            val authorized = isAuthorized(headers)
+            val authorized = isAuthorized(headers, queryParams)
             if (!authorized) {
                 if (pathPart.startsWith("/api/")) {
                     sendJson(output, 401, """{"error":"PIN required"}""")
@@ -130,7 +215,7 @@ class LocalTvHttpServer(
 
             when {
                 pathPart == "/" && method == "GET" -> {
-                    onClientActivity("TV opened dashboard ($remoteIp)")
+                    reportActivity("TV/Browser opened dashboard ($remoteIp)", force = true)
                     sendHtml(output, 200, TvWebUi.buildMainPage(deviceLabel, allowUpload))
                 }
 
@@ -150,8 +235,8 @@ class LocalTvHttpServer(
                     val sender = obj.optString("sender", "TV")
                     val created = linkStore.addItem(content, sender)
                     if (created != null) {
-                        onClientActivity("Link received from $sender ($remoteIp)")
-                        sendJson(output, 200, """{"ok":true,"id":"${created.id}"}""")
+                        reportActivity("Link received from $sender ($remoteIp)", force = true)
+                        sendJson(output, 200, JSONObject().put("ok", true).put("id", created.id).toString())
                     } else {
                         sendJson(output, 400, """{"error":"Empty content"}""")
                     }
@@ -161,6 +246,36 @@ class LocalTvHttpServer(
                     val id = queryParams["id"] ?: ""
                     if (id.isNotEmpty()) linkStore.removeItem(id)
                     sendJson(output, 200, """{"ok":true}""")
+                }
+
+                // Direct zero-touch playback endpoint for OmniVault-to-OmniVault casting
+                pathPart == "/api/remote/play" && method == "POST" -> {
+                    val body = readBodyBytes(input, contentLength.coerceAtMost(64 * 1024)).toString(StandardCharsets.UTF_8)
+                    val obj = try {
+                        JSONObject(body)
+                    } catch (_: Throwable) {
+                        sendJson(output, 400, """{"error":"Invalid JSON"}""")
+                        return
+                    }
+                    val url = obj.optString("url", "").trim()
+                    if (url.isEmpty()) {
+                        sendJson(output, 400, """{"error":"Missing url"}""")
+                        return
+                    }
+                    val title = obj.optString("title", "Streamed Media")
+                    val mime = obj.optString("mimeType", FileUtils.getMimeType(title))
+                    val sender = obj.optString("sender", remoteIp)
+                    val req = RemotePlayRequest(
+                        id = UUID.randomUUID().toString(),
+                        url = url,
+                        title = title,
+                        mimeType = mime,
+                        sender = sender,
+                        timestamp = System.currentTimeMillis()
+                    )
+                    reportActivity("Direct cast received from $sender: $title", force = true)
+                    onRemotePlayRequest(req)
+                    sendJson(output, 200, JSONObject().put("ok", true).put("id", req.id).toString())
                 }
 
                 pathPart == "/api/list" && method == "GET" -> {
@@ -174,7 +289,11 @@ class LocalTvHttpServer(
                     val list = target.listFiles()?.mapNotNull { f ->
                         val hidden = f.name.startsWith(".") || f.isHidden
                         if (!showHidden && hidden) return@mapNotNull null
-                        val childRel = f.canonicalPath.removePrefix(canonicalRoot).trimStart('/')
+                        val childRel = try {
+                            f.canonicalPath.removePrefix(canonicalRoot).trimStart('/')
+                        } catch (_: Throwable) {
+                            f.absolutePath.removePrefix(canonicalRoot).trimStart('/')
+                        }
                         JSONObject().apply {
                             put("name", f.name)
                             put("relPath", childRel)
@@ -199,7 +318,7 @@ class LocalTvHttpServer(
                         sendText(output, 404, "File not found")
                         return
                     }
-                    onClientActivity("Streaming ${target.name} to $remoteIp")
+                    reportActivity("Streaming ${target.name} to $remoteIp")
                     serveFileWithRange(output, target, headers["range"], download, headOnly = method == "HEAD")
                 }
 
@@ -215,7 +334,7 @@ class LocalTvHttpServer(
                         return
                     }
                     val rawName = headers["x-filename"]?.let {
-                        URLDecoder.decode(it, "UTF-8")
+                        safeUrlDecode(it)
                     } ?: "upload_${System.currentTimeMillis()}"
                     val safeName = File(rawName).name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
                     val dst = File(dir, safeName)
@@ -231,10 +350,10 @@ class LocalTvHttpServer(
                                 remaining -= n
                             }
                         }
-                        onClientActivity("Uploaded ${dst.name} from $remoteIp")
-                        sendJson(output, 200, """{"ok":true,"name":"${dst.name}"}""")
+                        reportActivity("Uploaded ${dst.name} from $remoteIp", force = true)
+                        sendJson(output, 200, JSONObject().put("ok", true).put("name", dst.name).toString())
                     } catch (t: Throwable) {
-                        sendJson(output, 500, """{"error":"${t.message ?: "Write error"}"}""")
+                        sendJson(output, 500, JSONObject().put("error", t.message ?: "Write error").toString())
                     }
                 }
 
@@ -243,8 +362,11 @@ class LocalTvHttpServer(
         }
     }
 
-    private fun isAuthorized(headers: Map<String, String>): Boolean {
+    private fun isAuthorized(headers: Map<String, String>, queryParams: Map<String, String>): Boolean {
         if (pinCode.isNullOrBlank()) return true
+        // Allow TV/DLNA devices fetching a direct stream URL when matching ?pin= or cookie token
+        val queryPin = queryParams["pin"]
+        if (queryPin != null && queryPin == pinCode) return true
         val cookie = headers["cookie"] ?: return false
         val token = cookie.split(";")
             .map { it.trim() }
@@ -276,27 +398,51 @@ class LocalTvHttpServer(
         download: Boolean,
         headOnly: Boolean
     ) {
-        val totalLen = file.length()
+        val totalLen = file.length().coerceAtLeast(0L)
         val mime = FileUtils.getMimeType(file.name)
-        val disp = if (download) "attachment; filename=\"${file.name.replace("\"", "")}\"" else "inline"
+        val safeFileName = file.name.replace("\"", "").replace("\r", "").replace("\n", "")
+        val disp = if (download) "attachment; filename=\"$safeFileName\"" else "inline"
 
         var start = 0L
-        var end = totalLen - 1
+        var end = (totalLen - 1L).coerceAtLeast(0L)
         var isPartial = false
 
-        if (rangeHeader != null && rangeHeader.startsWith("bytes=")) {
-            val spec = rangeHeader.removePrefix("bytes=").substringBefore(",")
-            val rangeParts = spec.split("-")
-            val s = rangeParts.getOrNull(0)?.toLongOrNull()
-            val e = rangeParts.getOrNull(1)?.toLongOrNull()
-            if (s != null && s in 0 until totalLen) {
-                start = s
-                end = if (e != null && e in start until totalLen) e else totalLen - 1
-                isPartial = true
+        if (totalLen > 0L && rangeHeader != null && rangeHeader.startsWith("bytes=", ignoreCase = true)) {
+            val spec = rangeHeader.substringAfter("=").substringBefore(",").trim()
+            val dashIdx = spec.indexOf('-')
+            if (dashIdx >= 0) {
+                val startStr = spec.substring(0, dashIdx).trim()
+                val endStr = spec.substring(dashIdx + 1).trim()
+                val s = startStr.toLongOrNull()
+                val e = endStr.toLongOrNull()
+                when {
+                    s == null && e != null && e > 0L -> {
+                        // Suffix byte range: bytes=-500
+                        val suffixLen = e.coerceAtMost(totalLen)
+                        start = totalLen - suffixLen
+                        end = totalLen - 1L
+                        isPartial = true
+                    }
+                    s != null && s in 0L until totalLen -> {
+                        start = s
+                        end = if (e != null && e in start until totalLen) e else totalLen - 1L
+                        isPartial = true
+                    }
+                    s != null && s >= totalLen -> {
+                        val sb = StringBuilder()
+                        sb.append("HTTP/1.1 416 Range Not Satisfiable\r\n")
+                        sb.append("Content-Range: bytes */$totalLen\r\n")
+                        sb.append("Access-Control-Allow-Origin: *\r\n")
+                        sb.append("Connection: close\r\n\r\n")
+                        output.write(sb.toString().toByteArray(StandardCharsets.US_ASCII))
+                        output.flush()
+                        return
+                    }
+                }
             }
         }
 
-        val length = (end - start + 1).coerceAtLeast(0L)
+        val length = if (totalLen == 0L) 0L else (end - start + 1L).coerceAtLeast(0L)
         val status = if (isPartial) "206 Partial Content" else "200 OK"
         val sb = StringBuilder()
         sb.append("HTTP/1.1 $status\r\n")
@@ -304,18 +450,22 @@ class LocalTvHttpServer(
         sb.append("Content-Disposition: $disp\r\n")
         sb.append("Accept-Ranges: bytes\r\n")
         sb.append("Content-Length: $length\r\n")
+        sb.append("Access-Control-Allow-Origin: *\r\n")
+        sb.append("transferMode.dlna.org: ${if (mime.startsWith("image/")) "Interactive" else "Streaming"}\r\n")
+        sb.append("contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n")
         if (isPartial) {
             sb.append("Content-Range: bytes $start-$end/$totalLen\r\n")
         }
         sb.append("Connection: close\r\n\r\n")
         output.write(sb.toString().toByteArray(StandardCharsets.US_ASCII))
+        output.flush()
 
-        if (!headOnly && length > 0) {
+        if (!headOnly && length > 0L) {
             RandomAccessFile(file, "r").use { raf ->
                 raf.seek(start)
                 val buf = ByteArray(64 * 1024)
                 var remaining = length
-                while (remaining > 0) {
+                while (remaining > 0L && running.get()) {
                     val toRead = minOf(buf.size.toLong(), remaining).toInt()
                     val n = raf.read(buf, 0, toRead)
                     if (n <= 0) break
@@ -323,8 +473,8 @@ class LocalTvHttpServer(
                     remaining -= n
                 }
             }
+            output.flush()
         }
-        output.flush()
     }
 
     private fun sendHtml(out: BufferedOutputStream, code: Int, html: String) {
@@ -360,6 +510,7 @@ class LocalTvHttpServer(
         sb.append("Content-Type: $contentType\r\n")
         sb.append("Content-Length: ${body.size}\r\n")
         sb.append("Cache-Control: no-store\r\n")
+        sb.append("Access-Control-Allow-Origin: *\r\n")
         extraHeaders.forEach { (k, v) -> sb.append("$k: $v\r\n") }
         sb.append("Connection: close\r\n\r\n")
         out.write(sb.toString().toByteArray(StandardCharsets.US_ASCII))
@@ -382,10 +533,10 @@ class LocalTvHttpServer(
 
     private fun readBodyBytes(input: BufferedInputStream, length: Long): ByteArray {
         if (length <= 0L) return ByteArray(0)
-        val out = ByteArrayOutputStream(length.toInt())
+        val out = ByteArrayOutputStream(length.toInt().coerceAtMost(64 * 1024))
         val buf = ByteArray(4096)
         var rem = length
-        while (rem > 0) {
+        while (rem > 0L) {
             val n = input.read(buf, 0, minOf(buf.size.toLong(), rem).toInt())
             if (n <= 0) break
             out.write(buf, 0, n)
@@ -394,13 +545,21 @@ class LocalTvHttpServer(
         return out.toByteArray()
     }
 
+    private fun safeUrlDecode(raw: String): String {
+        return try {
+            URLDecoder.decode(raw, "UTF-8")
+        } catch (_: Throwable) {
+            raw
+        }
+    }
+
     private fun parseQuery(query: String): Map<String, String> {
         if (query.isBlank()) return emptyMap()
         return query.split("&").mapNotNull { pair ->
             val idx = pair.indexOf('=')
             if (idx <= 0) return@mapNotNull null
-            val k = URLDecoder.decode(pair.substring(0, idx), "UTF-8")
-            val v = URLDecoder.decode(pair.substring(idx + 1), "UTF-8")
+            val k = safeUrlDecode(pair.substring(0, idx))
+            val v = safeUrlDecode(pair.substring(idx + 1))
             k to v
         }.toMap()
     }
@@ -412,6 +571,7 @@ class LocalTvHttpServer(
         401 -> "Unauthorized"
         403 -> "Forbidden"
         404 -> "Not Found"
+        416 -> "Range Not Satisfiable"
         else -> "Error"
     }
 }

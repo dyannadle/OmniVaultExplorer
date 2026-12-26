@@ -3,9 +3,20 @@ package com.omnivault.explorer
 import android.app.Application
 import com.omnivault.explorer.core.BookmarksStore
 import com.omnivault.explorer.core.RecoveryManager
+import com.omnivault.explorer.core.RemotePlayRequest
 import com.omnivault.explorer.core.StorageRepository
+import com.omnivault.explorer.network.NetworkDiscoveryManager
 import com.omnivault.explorer.server.LinkBridgeStore
 import com.omnivault.explorer.shizuku.ShizukuBridge
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
+import java.io.PrintWriter
+import java.io.StringWriter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class OmniVaultApp : Application() {
 
@@ -19,16 +30,58 @@ class OmniVaultApp : Application() {
         private set
     lateinit var bookmarksStore: BookmarksStore
         private set
+    lateinit var networkDiscovery: NetworkDiscoveryManager
+        private set
+
+    private val _incomingRemotePlay = MutableStateFlow<RemotePlayRequest?>(null)
+    val incomingRemotePlay: StateFlow<RemotePlayRequest?> = _incomingRemotePlay.asStateFlow()
 
     override fun onCreate() {
         super.onCreate()
         instance = this
+        installCrashLogger()
         shizukuBridge = ShizukuBridge(this)
         shizukuBridge.register()
         storageRepository = StorageRepository(this, shizukuBridge)
         recoveryManager = RecoveryManager(this, shizukuBridge)
         linkBridgeStore = LinkBridgeStore(this)
         bookmarksStore = BookmarksStore(this)
+        networkDiscovery = NetworkDiscoveryManager(this)
+    }
+
+    fun publishRemotePlay(req: RemotePlayRequest) {
+        _incomingRemotePlay.value = req
+    }
+
+    fun consumeRemotePlay() {
+        _incomingRemotePlay.value = null
+    }
+
+    fun readLastCrashLog(): String? {
+        return try {
+            val f = File(filesDir, "last_crash.txt")
+            if (f.exists() && f.length() > 0) f.readText() else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun clearLastCrashLog() {
+        runCatching { File(filesDir, "last_crash.txt").delete() }
+    }
+
+    private fun installCrashLogger() {
+        val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            try {
+                val sw = StringWriter()
+                throwable.printStackTrace(PrintWriter(sw))
+                val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(Date())
+                File(filesDir, "last_crash.txt").writeText("[$stamp] Thread: ${thread.name}\n$sw")
+            } catch (_: Throwable) {
+            }
+            defaultHandler?.uncaughtException(thread, throwable)
+        }
     }
 
     override fun onTerminate() {
