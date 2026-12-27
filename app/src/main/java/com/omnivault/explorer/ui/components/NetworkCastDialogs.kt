@@ -79,11 +79,13 @@ fun CastToDeviceDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
+                .systemBarsPadding()
+                .imePadding()
                 .padding(14.dp)
                 .heightIn(max = 680.dp),
             shape = RoundedCornerShape(22.dp),
@@ -528,10 +530,10 @@ fun RemotePeerBrowserDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Surface(
-            modifier = Modifier.fillMaxSize().padding(14.dp),
+            modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(14.dp),
             shape = RoundedCornerShape(22.dp),
             color = SurfaceCard
         ) {

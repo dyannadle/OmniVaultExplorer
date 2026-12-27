@@ -12,7 +12,9 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLEncoder
 import java.util.UUID
@@ -22,19 +24,28 @@ data class DropTransferTask(
     val fileName: String,
     val targetLabel: String,
     val targetIp: String,
+    val targetPort: Int = 8080,
     val totalBytes: Long,
     val sentBytes: Long = 0L,
     val status: String = "Queued",
     val done: Boolean = false,
-    val failed: Boolean = false
+    val failed: Boolean = false,
+    val sourcePath: String? = null
 ) {
     val progress: Float get() = if (totalBytes > 0L) (sentBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else if (done) 1f else 0f
 }
 
+data class StagedDropFile(
+    val id: String = UUID.randomUUID().toString().take(8),
+    val file: File,
+    val addedAt: Long = System.currentTimeMillis()
+)
+
 /**
  * Cross-device LAN file transfer ("OmniDrop"):
- * Sends one or more files directly to ANY number of selected devices on the same network
- * running OmniVault Explorer (via POST /api/drop/receive), with live byte-level progress.
+ * 1) Direct push to any device running OmniVault TV Server (POST /api/drop/receive)
+ * 2) Short TV-Browser Download Shelf (GET http://<phone-ip>:8080/d) so Android TVs / iPhones / PCs
+ *    WITHOUT OmniVault installed yet can download APKs & large files with one click.
  */
 object LanDropManager {
     private val _transfers = MutableStateFlow<List<DropTransferTask>>(emptyList())
@@ -43,6 +54,9 @@ object LanDropManager {
     private val _receivedFiles = MutableStateFlow<List<String>>(emptyList())
     val receivedFiles: StateFlow<List<String>> = _receivedFiles.asStateFlow()
 
+    private val _stagedDownloads = MutableStateFlow<List<StagedDropFile>>(emptyList())
+    val stagedDownloads: StateFlow<List<StagedDropFile>> = _stagedDownloads.asStateFlow()
+
     private val senderName = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
 
     fun dropInboxDir(): File {
@@ -50,16 +64,57 @@ object LanDropManager {
         return File(dl, "OmniVault_Drop").apply { mkdirs() }
     }
 
+    fun stageForTvDownload(files: List<File>) {
+        val cur = _stagedDownloads.value.toMutableList()
+        files.filter { it.exists() && it.isFile }.forEach { f ->
+            if (cur.none { it.file.absolutePath == f.absolutePath }) {
+                cur.add(0, StagedDropFile(file = f))
+            }
+        }
+        _stagedDownloads.value = cur.take(25)
+    }
+
+    fun resolveStagedDownload(id: String): File? {
+        return _stagedDownloads.value.firstOrNull { it.id == id }?.file?.takeIf { it.exists() && it.isFile }
+    }
+
+    fun removeStagedDownload(id: String) {
+        _stagedDownloads.value = _stagedDownloads.value.filterNot { it.id == id }
+    }
+
+    fun clearStagedDownloads() {
+        _stagedDownloads.value = emptyList()
+    }
+
     fun recordReceivedFile(name: String, sender: String) {
         _receivedFiles.value = (listOf("$name (from $sender)") + _receivedFiles.value).take(25)
+    }
+
+    fun removeTask(id: String) {
+        _transfers.value = _transfers.value.filterNot { it.id == id }
     }
 
     fun clearHistory() {
         _transfers.value = _transfers.value.filter { !it.done && !it.failed }
     }
 
+    fun clearAllHistory() {
+        _transfers.value = emptyList()
+    }
+
     private fun updateTask(id: String, transform: (DropTransferTask) -> DropTransferTask) {
         _transfers.value = _transfers.value.map { if (it.id == id) transform(it) else it }
+    }
+
+    suspend fun retryTask(task: DropTransferTask) = withContext(Dispatchers.IO) {
+        val path = task.sourcePath ?: return@withContext
+        val file = File(path)
+        if (!file.exists()) {
+            updateTask(task.id) { it.copy(status = "Source file no longer exists", failed = true) }
+            return@withContext
+        }
+        updateTask(task.id) { it.copy(sentBytes = 0L, status = "Retrying...", failed = false, done = false) }
+        sendSingle(task.id, file, task.targetIp, task.targetPort, task.targetLabel)
     }
 
     suspend fun sendFilesToDevices(files: List<File>, targets: List<NetworkDevice>) = withContext(Dispatchers.IO) {
@@ -71,11 +126,13 @@ object LanDropManager {
                     fileName = file.name,
                     targetLabel = device.name,
                     targetIp = device.ip,
+                    targetPort = port,
                     totalBytes = file.length(),
-                    status = "Connecting..."
+                    status = "Connecting...",
+                    sourcePath = file.absolutePath
                 )
                 _transfers.value = listOf(task) + _transfers.value
-                sendSingle(task.id, file, device.ip, port)
+                sendSingle(task.id, file, device.ip, port, device.name)
             }
         }
     }
@@ -87,23 +144,25 @@ object LanDropManager {
                 fileName = file.name,
                 targetLabel = ip,
                 targetIp = ip,
+                targetPort = port,
                 totalBytes = file.length(),
-                status = "Connecting..."
+                status = "Connecting...",
+                sourcePath = file.absolutePath
             )
             _transfers.value = listOf(task) + _transfers.value
-            sendSingle(task.id, file, ip, port)
+            sendSingle(task.id, file, ip, port, ip)
         }
     }
 
-    private fun sendSingle(taskId: String, file: File, ip: String, port: Int) {
+    private fun sendSingle(taskId: String, file: File, ip: String, port: Int, targetLabel: String) {
         var conn: HttpURLConnection? = null
         try {
             val url = URL("http://$ip:$port/api/drop/receive")
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
-                connectTimeout = 6000
-                readTimeout = 60_000
+                connectTimeout = 5000
+                readTimeout = 90_000
                 setFixedLengthStreamingMode(file.length())
                 setRequestProperty("Content-Type", "application/octet-stream")
                 setRequestProperty("X-Filename", URLEncoder.encode(file.name, "UTF-8"))
@@ -133,12 +192,26 @@ object LanDropManager {
                 updateTask(taskId) { it.copy(sentBytes = file.length(), status = "Delivered!", done = true) }
             } else {
                 val msg = runCatching { conn.errorStream?.bufferedReader()?.readText() }.getOrNull()
-                updateTask(taskId) { it.copy(status = "HTTP $code ${msg?.take(40) ?: ""}", failed = true) }
+                updateTask(taskId) { it.copy(status = "HTTP $code ${msg?.take(48) ?: ""}", failed = true) }
+            }
+        } catch (_: ConnectException) {
+            updateTask(taskId) {
+                it.copy(
+                    status = "$targetLabel has no OmniVault receiver on port $port. Install/start OmniVault TV Server on it, OR tap 'Share TV Link (/d)' below!",
+                    failed = true
+                )
+            }
+        } catch (_: SocketTimeoutException) {
+            updateTask(taskId) {
+                it.copy(
+                    status = "Timed out reaching $targetLabel ($ip:$port). Check Wi-Fi/Hotspot or use 'Share TV Link (/d)'.",
+                    failed = true
+                )
             }
         } catch (t: Throwable) {
             updateTask(taskId) {
                 it.copy(
-                    status = "Failed: ${t.message ?: "Peer unreachable (open OmniVault TV Server on receiver)"}",
+                    status = "Could not send: ${t.message ?: "Receiver unreachable"} — try 'Share TV Link (/d)'.",
                     failed = true
                 )
             }

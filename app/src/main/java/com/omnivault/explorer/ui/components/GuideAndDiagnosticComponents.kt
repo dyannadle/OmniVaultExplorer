@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -54,7 +55,7 @@ fun CollapsibleGuideCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.HelpOutline, null, tint = accent, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Filled.HelpOutline, null, tint = accent, modifier = Modifier.size(18.dp))
                     Text(title, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = accent)
                 }
                 Icon(
@@ -225,22 +226,51 @@ fun QrGeneratorDialog(
     )
 }
 
-/** Complete built-in visual guide for the File Manager tab. */
+/** Complete built-in searchable guide explaining every feature in OmniVault Explorer v3.5.0. */
 @Composable
 fun FileManagerHelpDialog(onDismiss: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val guides = remember {
+        listOf(
+            "1. Shared Storage, Tabs & Smart Library" to "Grant 'All Files Access' in Access tab. Use '+' on the tab strip to open up to 6 folders. Use Smart Library chips (All Videos, All Photos, Large >100MB, All APKs) and toggle Global Search (All Storage).",
+            "2. Android/data & Android/obb (No Root)" to "Enable Developer Options → Wireless Debugging, install & start Shizuku, then tap Authorize in Access tab. If an OEM ROM blocks delete inside Android/data, use 'Truncate to 0 B' to reclaim space.",
+            "3. Play Video Directly on TV" to "Tap any video → 'Play on TV (Direct Cast)' for Google Cast V2 / DLNA TVs (like MiTV-AXSO0). Or start the phone TV Server, open http://<phone-ip>:8080 in the TV browser, and tap 'Push to TV Browser (Auto-Play)'.",
+            "4. OmniDrop & Sending APKs to Mi TV (/d)" to "Direct Send works between devices that BOTH run OmniVault TV Server on port 8080. If a TV does NOT have OmniVault installed yet, tap 'Host TV Link (/d)' → open http://<phone-ip>:8080/d on the TV browser to download & install the APK once!",
+            "5. SMB / FTP / SFTP (PC, Router & NAS)" to "Tap the LAN icon in Files (or TV Share → SMB/FTP). Windows PC: share folder and use port 445. Router USB drive: enable SMB (445) or FTP (21) in router admin. Linux/Termux: SFTP port 22 (or 8022).",
+            "6. Wi-Fi / Hotspot Join QR & AP Isolation" to "TV Share → Wi-Fi QR generates a camera-scannable join QR for your Hotspot or Wi-Fi plus a Step-2 server QR. If router isolation blocks phone↔TV traffic, use Hotspot, Tailscale (100.x.x.x), or disable Wireless Isolation in router settings.",
+            "7. Dual-Pane Split View" to "Tap the ViewColumn icon in Files header to open two independent folders side-by-side (or stacked on phones). Supports Android/data ↔ Movies copy/move in 1 tap.",
+            "8. Built-in PDF Viewer & ZIP Browser" to "Tap any .pdf to read with zoom (1x–2.5x) & page slider. Tap any .zip to browse, search, preview text/code files inside, or extract a single file without extracting everything.",
+            "9. Image Compressor & Folder Organizer" to "Tap any photo → 'Compress & Resize Image' (JPEG/WEBP, quality slider, exact % saved). On any folder (e.g. Download) → 'Auto-Organize Folder' to sort loose files into Videos, Images, Audio, APKs, Documents & Archives.",
+            "10. Root / System APK Uninstaller" to "Tools → Root/System APKs (or tap any .apk in Files for APK Inspector). Supports Shizuku (no root) & Root (su) uninstall, freeze, restore, backup, batch actions & CSV export.",
+            "11. AES-256 Vault, Checksums & Recovery" to "Encrypt any file with AES-256-GCM (.ovault) from Files or decrypt in Tools → Vault. Use Recovery tab for Recycle Bin, MediaStore Trash & residual junk cleanup.",
+            "12. Scheduled Backup / Sync, Themes & TV Mode" to "Tools → Sync & Theme: switch live between Slate Dark, AMOLED Black & Light Material You; enable Android TV Leanback 10-foot UI; create WorkManager backup jobs (1h/6h/12h/24h).",
+            "13. Utilities (Notes→PDF, Speed Test, Hash, Diff)" to "Tools → Utilities: persistent Scratchpad with A4 PDF export & Send-to-TV, real LAN Wi-Fi speed test (/api/speedtest), Base64/URL/MD5/SHA-1/SHA-256 tool, and line-by-line Text Diff checker."
+        )
+    }
+    val filtered = remember(query) {
+        if (query.isBlank()) guides else guides.filter { it.first.contains(query, true) || it.second.contains(query, true) }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = SurfaceCard,
-        title = { Text("OmniVault File Manager Guide", color = AccentCyan, fontSize = 17.sp) },
+        title = { Text("Complete OmniVault Guide (v3.5)", color = AccentCyan, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
         text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                HelpRow("Shared Storage & Hidden Files", "Grant 'All Files Access' in the Access tab to browse internal storage, SD cards, USB OTG, and toggle hidden .dotfiles (eye icon).")
-                HelpRow("Android/data & Android/obb", "Requires Developer Options → Wireless Debugging + Shizuku (no root). Tap Authorize in the Access tab.")
-                HelpRow("Delete Blocked in Android/data?", "Some Android 14–16 OEM ROMs block unlink() even via Shizuku. OmniVault shows the full error and offers 'Truncate to 0 B' to still reclaim storage space.")
-                HelpRow("Play Video on TV", "Tap any video → 'Play on TV (Direct Cast)' for Cast V2/DLNA TVs, or 'Push to TV Browser (Auto-Play)' when your TV browser is open on http://<phone-ip>:8080.")
-                HelpRow("Root / System APKs", "Tap the 'System APKs' chip (or Tools → Root/System APKs) to uninstall, freeze, restore, or backup system apps. Tapping any .apk file opens APK Inspector.")
-                HelpRow("Multi-Tab & Batch Actions", "Use '+' on the tab strip to open up to 6 folders at once. Long-press any file to batch Copy, Cut, ZIP, Rename, Trash, or Delete.")
-                HelpRow("AES-256 Encrypt Vault", "Tap any file → 'Encrypt (AES-256 Vault)' or open Tools → Vault to lock/unlock private files with a password.")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search any feature (e.g. Mi TV, SMB, PDF)...", fontSize = 11.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Column(
+                    modifier = Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    filtered.forEach { (h, b) -> HelpRow(h, b) }
+                    if (filtered.isEmpty()) Text("No matching guide topic.", fontSize = 12.sp, color = TextSecondary)
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Got It") } }

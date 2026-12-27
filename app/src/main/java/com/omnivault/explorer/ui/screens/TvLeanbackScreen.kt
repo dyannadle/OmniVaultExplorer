@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -223,7 +224,7 @@ fun TvLeanbackScreen(
                                     FileUtils.isVideo(entry.name) -> Icons.Default.Movie
                                     FileUtils.isAudio(entry.name) -> Icons.Default.MusicNote
                                     FileUtils.isImage(entry.name) -> Icons.Default.Image
-                                    else -> Icons.Default.InsertDriveFile
+                                    else -> Icons.AutoMirrored.Filled.InsertDriveFile
                                 },
                                 contentDescription = null,
                                 tint = if (entry.isDirectory) AccentAmber else AccentCyan,

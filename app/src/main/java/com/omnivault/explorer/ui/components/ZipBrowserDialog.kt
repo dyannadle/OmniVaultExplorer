@@ -60,10 +60,10 @@ fun ZipBrowserDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Surface(
-            modifier = Modifier.fillMaxSize().padding(10.dp),
+            modifier = Modifier.fillMaxSize().background(BgDeep).systemBarsPadding().imePadding().padding(10.dp),
             shape = RoundedCornerShape(18.dp),
             color = SurfaceCard,
             border = BorderStroke(1.dp, BorderSubtle)

@@ -130,6 +130,8 @@ fun FilesScreen(
     var dropFilesTarget by remember { mutableStateOf<List<File>?>(null) }
     var pdfViewTarget by remember { mutableStateOf<File?>(null) }
     var zipBrowseTarget by remember { mutableStateOf<File?>(null) }
+    var compressImageTarget by remember { mutableStateOf<File?>(null) }
+    var organizeFolderTarget by remember { mutableStateOf<String?>(null) }
     var encryptTarget by remember { mutableStateOf<File?>(null) }
     var encryptPassword by remember { mutableStateOf("") }
     var encryptDeleteOrig by remember { mutableStateOf(false) }
@@ -1010,7 +1012,13 @@ fun FilesScreen(
                                 stageEntryForLocalAction(entry) { zipBrowseTarget = it }
                             }
                         }
-                        ActionRow(Icons.Default.SwapHoriz, "Send via OmniDrop (All LAN Devices)", tint = AccentCyan) {
+                        if (FileUtils.isImage(entry.name)) {
+                            ActionRow(Icons.Default.PhotoSizeSelectLarge, "Compress & Resize Image", tint = AccentGreen) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { compressImageTarget = it }
+                            }
+                        }
+                        ActionRow(Icons.Default.SwapHoriz, "Send via OmniDrop (TV Link / LAN)", tint = AccentCyan) {
                             actionEntry = null
                             stageEntryForLocalAction(entry) { dropFilesTarget = listOf(it) }
                         }
@@ -1040,6 +1048,9 @@ fun FilesScreen(
                             stageEntryForLocalAction(entry) { FileUtils.shareFile(context, it) }
                         }
                     } else {
+                        ActionRow(Icons.Default.AutoFixHigh, "Auto-Organize Folder", tint = AccentCyan) {
+                            organizeFolderTarget = entry.path; actionEntry = null
+                        }
                         ActionRow(Icons.Default.Info, "Folder Properties & Size") {
                             statsEntry = entry; actionEntry = null
                         }
@@ -1209,6 +1220,20 @@ fun FilesScreen(
             zipFile = zip,
             onExtracted = { refreshTick++ },
             onDismiss = { zipBrowseTarget = null }
+        )
+    }
+    compressImageTarget?.let { img ->
+        ImageCompressorDialog(
+            imageFile = img,
+            onDone = { refreshTick++ },
+            onDismiss = { compressImageTarget = null }
+        )
+    }
+    organizeFolderTarget?.let { folder ->
+        FolderOrganizerDialog(
+            folderPath = folder,
+            onOrganized = { refreshTick++ },
+            onDismiss = { organizeFolderTarget = null }
         )
     }
     qrShareText?.let { txt ->

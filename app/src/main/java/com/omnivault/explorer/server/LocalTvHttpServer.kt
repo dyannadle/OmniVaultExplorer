@@ -204,7 +204,11 @@ class LocalTvHttpServer(
                 return
             }
 
-            val authorized = pathPart == "/api/cast-stage" || isAuthorized(headers, queryParams)
+            val authorized = pathPart == "/api/cast-stage" ||
+                pathPart == "/d" ||
+                pathPart == "/d/file" ||
+                pathPart == "/api/speedtest" ||
+                isAuthorized(headers, queryParams)
             if (!authorized) {
                 if (pathPart.startsWith("/api/")) {
                     sendJson(output, 401, """{"error":"PIN required"}""")
@@ -215,6 +219,56 @@ class LocalTvHttpServer(
             }
 
             when {
+                pathPart == "/d" && method == "GET" -> {
+                    reportActivity("TV/Browser opened Drop Shelf /d ($remoteIp)", force = true)
+                    val staged = com.omnivault.explorer.network.LanDropManager.stagedDownloads.value
+                    val itemsHtml = if (staged.isEmpty()) {
+                        "<p style='color:#94a3b8;font-size:18px'>No files staged right now. On your phone, open OmniVault → OmniDrop → tap <b>Host TV Link (/d)</b>.</p>"
+                    } else {
+                        staged.joinToString("\n") { s ->
+                            val safe = s.file.name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                            val sz = FileUtils.formatBytes(s.file.length())
+                            "<a class='btn' href='/d/file?id=${s.id}'>⬇ $safe <span class='sz'>$sz</span></a>"
+                        }
+                    }
+                    val html = """<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>OmniDrop Download</title>
+<style>body{font-family:system-ui,sans-serif;background:#070d1a;color:#f1f5f9;padding:28px;max-width:760px;margin:0 auto}
+h1{color:#38bdf8;margin:0 0 8px}p.sub{color:#94a3b8;margin:0 0 22px}
+.btn{display:flex;justify-content:space-between;align-items:center;background:#111c33;border:2px solid #38bdf8;border-radius:14px;padding:18px 20px;margin:12px 0;color:#fff;text-decoration:none;font-size:20px;font-weight:700}
+.btn:focus,.btn:hover{background:#0ea5e9;color:#051324}.sz{font-size:15px;opacity:.85;margin-left:12px;white-space:nowrap}
+.foot{margin-top:26px;font-size:14px;color:#64748b}a.home{color:#38bdf8}</style></head>
+<body><h1>⚡ OmniDrop Quick Download</h1><p class='sub'>From <b>$deviceLabel</b> — select a file with your remote / mouse to download:</p>
+$itemsHtml
+<p class='foot'>Want to browse all folders? <a class='home' href='/'>Open Full TV File Explorer</a></p></body></html>"""
+                    sendHtml(output, 200, html)
+                }
+
+                pathPart == "/d/file" && (method == "GET" || method == "HEAD") -> {
+                    val id = queryParams["id"] ?: ""
+                    val target = com.omnivault.explorer.network.LanDropManager.resolveStagedDownload(id)
+                    if (target == null) {
+                        sendText(output, 404, "Staged download not found or removed on phone.")
+                        return
+                    }
+                    reportActivity("TV/Browser downloading ${target.name} ($remoteIp)", force = true)
+                    serveFileWithRange(output, target, headers["range"], download = true, headOnly = method == "HEAD")
+                }
+
+                pathPart == "/api/speedtest" && method == "GET" -> {
+                    val mb = (queryParams["mb"]?.toIntOrNull() ?: 4).coerceIn(1, 16)
+                    val total = mb * 1024L * 1024L
+                    val hdr = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: $total\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+                    output.write(hdr.toByteArray(StandardCharsets.US_ASCII))
+                    val chunk = ByteArray(64 * 1024)
+                    var left = total
+                    while (left > 0 && running.get()) {
+                        val n = minOf(chunk.size.toLong(), left).toInt()
+                        output.write(chunk, 0, n)
+                        left -= n
+                    }
+                    output.flush()
+                }
+
                 pathPart == "/" && method == "GET" -> {
                     reportActivity("TV/Browser opened dashboard ($remoteIp)", force = true)
                     sendHtml(output, 200, TvWebUi.buildMainPage(deviceLabel, allowUpload))

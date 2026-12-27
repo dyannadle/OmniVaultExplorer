@@ -71,9 +71,9 @@ fun DualPaneBrowserDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        Surface(modifier = Modifier.fillMaxSize().padding(6.dp), shape = RoundedCornerShape(16.dp), color = BgDeep) {
+        Surface(modifier = Modifier.fillMaxSize().background(BgDeep).systemBarsPadding().imePadding().padding(6.dp), shape = RoundedCornerShape(16.dp), color = BgDeep) {
             Column(modifier = Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

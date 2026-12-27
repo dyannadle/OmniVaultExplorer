@@ -85,10 +85,10 @@ fun NetworkShareBrowserDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Surface(
-            modifier = Modifier.fillMaxSize().padding(8.dp),
+            modifier = Modifier.fillMaxSize().background(BgDeep).systemBarsPadding().imePadding().padding(8.dp),
             shape = RoundedCornerShape(18.dp),
             color = SurfaceCard,
             border = BorderStroke(1.dp, BorderSubtle)
@@ -132,7 +132,7 @@ fun NetworkShareBrowserDialog(
                     }
                     if (activeShare == null) {
                         IconButton(onClick = { showAddForm = !showAddForm }) {
-                            Icon(if (showAddForm) Icons.Default.List else Icons.Default.Add, "Add share", tint = AccentCyan)
+                            Icon(if (showAddForm) Icons.Default.Storage else Icons.Default.Add, "Add share", tint = AccentCyan)
                         }
                     } else {
                         IconButton(onClick = { showMkdirDialog = true }) {
@@ -143,6 +143,18 @@ fun NetworkShareBrowserDialog(
                         }
                     }
                     IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Close", tint = TextSecondary) }
+                }
+
+                if (activeShare == null) {
+                    CollapsibleGuideCard(
+                        title = "How to Connect PC / Router / NAS",
+                        bullets = listOf(
+                            "Windows PC (SMB Port 445)" to "Right-click folder → Properties → Sharing → Share. Enter PC's LAN IP (ipconfig), Share Name (e.g. Users or Movies), and Windows username/password.",
+                            "Router USB Drive (SMB / FTP)" to "Plug a pen drive into your router USB port, enable SMB/FTP in router admin (192.168.0.1), and connect with port 445 (SMB) or 21 (FTP).",
+                            "Linux / Mac / Termux (SFTP Port 22)" to "Enable SSH/sshd, select SFTP, enter IP, port 22 (or 8022 for Termux), username & password."
+                        ),
+                        initiallyExpanded = false
+                    )
                 }
 
                 if (uploadLocalFile != null && activeShare != null) {

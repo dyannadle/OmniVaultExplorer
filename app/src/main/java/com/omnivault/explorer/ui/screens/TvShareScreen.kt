@@ -157,7 +157,8 @@ fun TvShareScreen() {
                     "1. Find your TV's Local IP (NOT public ISP IP)" to "On your TV go to Settings → Network & Internet → your Wi-Fi. Look for an IP starting with 192.168.x.x (for example 192.168.0.5).",
                     "2. Direct Cast vs TV Browser" to "Green 'DIRECT PLAY' devices play straight from Files → Play on TV. Any other TV can open http://<phone-ip>:8080 in its browser (tap Start Host below).",
                     "3. Router Blocking Devices?" to "If ONLY your Wi-Fi Router (192.168.0.1) responds, turn OFF 'AP Isolation / Client Isolation' in router settings, put phone & TV on the same band (2.4 GHz or 5 GHz), OR connect the TV to your phone's Mobile Hotspot.",
-                    "4. Why clicking 'Router' won't cast" to "A Wi-Fi router cannot play videos — tap 'Admin' on it to open router settings, or tap 'Diagnose' on any IP to test which TV ports are open."
+                    "4. Why clicking 'Router' won't cast" to "A Wi-Fi router cannot play videos — tap 'Admin' on it to open router settings, or tap 'Diagnose' on any IP to test which TV ports are open.",
+                    "5. Sending APKs to Mi TV (OmniDrop)" to "Tap OmniDrop → select APK → 'Host TV Link (/d)'. Open http://<phone-ip>:8080/d in your TV browser to download & install it with one click!"
                 ),
                 initiallyExpanded = false
             )
