@@ -1,6 +1,13 @@
-# OmniVault Explorer (v3.2.0)
+# OmniVault Explorer (v3.3.0)
 
 Modern Android file explorer built with **Kotlin**, **Jetpack Compose**, and **Material 3**.
+
+## What's New in v3.3.0
+- **Redesigned Adaptive & Monochrome App Icon** — Rebuilt strictly inside Android's 66dp adaptive icon safe zone so the folder emblem is never clipped or compressed on squircle/circle launchers, with a navy-to-sapphire gradient, cyan ambient glow, layered inner sheet, vault badge, TV cast arcs, and Android 13+ monochrome support.
+- **Router-Free Isolation Bypass (Hotspot & Tailscale Mesh VPN)** — Automatic detection of **Tailscale mesh VPN IPs (`100.64.0.0/10`)** alongside Wi-Fi, Hotspot, and USB tethering, plus 1-tap **Hotspot** / **Router** / **Test IP** buttons inside the AP Isolation alert card.
+- **Smart Library, Storage Hero Bar & Global Search** — Compact live Storage Usage hero bar (used/total GB, %, free space with color thresholds), **Current Folder / All Storage** search toggle, and quick Smart Library chips (**All Videos**, **All Photos**, **Large >100MB**, **All APKs**).
+- **Live TV Server Telemetry & Activity Log** — Real-time **Bytes Served**, **Request Count**, and timestamped 5-line **Live Activity Log** inside the TV Server Running card.
+- **Empty Folder Cleaner & APK CSV Export** — One-tap empty folder scanner/cleaner inside **Tools → Storage**, plus **Export CSV** in **Tools → System APKs** (`Download/OmniVault_APKs/installed_apps_<timestamp>.csv`).
 
 ## What's New in v3.2.0
 - **Fixed Cast Redirect Bug & Router Detection** — Wi-Fi routers (e.g. `192.168.0.1`) are now tagged as `ROUTER` with an **Admin** button instead of a misleading `Cast` button. Manually added public/ISP IPs (like `103.x.x.x`) are flagged immediately, and unreachable IPs open **Diagnostics** instead of redirecting to Google Cast / Smart Connect.
@@ -41,11 +48,11 @@ Modern Android file explorer built with **Kotlin**, **Jetpack Compose**, and **M
 - **Deleted Files & Recovery Hub** — Recycle Bin (local + Shizuku), Android 11+ MediaStore Trash, and residual/cache/thumbnail deep scanner
 
 ## Download APK
-- **[Download OmniVaultExplorer-v3.2.apk](https://github.com/dyannadle/OmniVaultExplorer/raw/main/releases/OmniVaultExplorer-v3.2.apk)** (updates cleanly over v3.0 / v3.1)
-- Previous releases: [v3.1.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.1.apk) • [v3.0.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.apk) • [v2.0.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v2.apk)
+- **[Download OmniVaultExplorer-v3.3.apk](https://github.com/dyannadle/OmniVaultExplorer/raw/main/releases/OmniVaultExplorer-v3.3.apk)** (updates cleanly over v3.0 / v3.1 / v3.2)
+- Previous releases: [v3.2.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.2.apk) • [v3.1.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.1.apk) • [v3.0.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.apk) • [v2.0.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v2.apk)
 
 ## Setup
-1. Install `OmniVaultExplorer-v3.2.apk`.
+1. Install `OmniVaultExplorer-v3.3.apk`.
 2. Open the **Access** tab and grant **All Files Access**.
 3. For `Android/data`, `Android/obb`, and **no-root system APK uninstalling**: enable **Developer Options → Wireless debugging**, install & start **Shizuku**, then tap **Authorize Shizuku**.
 4. For **direct TV playback & remote file browsing**: connect both phone and TV/device to the **same Wi-Fi network** (or Hotspot), open **TV Share → Scan**, and tap **Play on TV** on any video in **Files**.

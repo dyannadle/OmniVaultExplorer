@@ -258,9 +258,10 @@ object FileUtils {
                 for (addr in addrs) {
                     if (addr is Inet4Address && !addr.isLoopbackAddress) {
                         val ip = addr.hostAddress ?: continue
-                        if (ip.startsWith("192.168.") || ip.startsWith("10.") || ip.startsWith("172.")) {
-                            // Strongly prefer typical LAN/hotspot subnets (192.168.x.x) over carrier 10.x
-                            val ipBonus = if (ip.startsWith("192.168.")) 0 else 1
+                        val isTailscaleMesh = ip.startsWith("100.") && (ip.split('.').getOrNull(1)?.toIntOrNull() ?: 0) in 64..127
+                        if (ip.startsWith("192.168.") || ip.startsWith("10.") || ip.startsWith("172.") || isTailscaleMesh) {
+                            // Strongly prefer typical LAN/hotspot subnets (192.168.x.x) over carrier 10.x or mesh VPN
+                            val ipBonus = if (ip.startsWith("192.168.")) 0 else if (isTailscaleMesh) 2 else 1
                             ranked.add((priority * 10 + ipBonus) to ip)
                         }
                     }
@@ -303,8 +304,9 @@ object FileUtils {
                     for (addr in intf.inetAddresses) {
                         if (addr is Inet4Address && !addr.isLoopbackAddress) {
                             val ip = addr.hostAddress ?: continue
-                            if (ip.startsWith("192.168.") || ip.startsWith("10.") || ip.startsWith("172.")) {
-                                val score = priority * 10 + (if (ip.startsWith("192.168.")) 0 else 1)
+                            val isTailscaleMesh = ip.startsWith("100.") && (ip.split('.').getOrNull(1)?.toIntOrNull() ?: 0) in 64..127
+                            if (ip.startsWith("192.168.") || ip.startsWith("10.") || ip.startsWith("172.") || isTailscaleMesh) {
+                                val score = priority * 10 + (if (ip.startsWith("192.168.")) 0 else if (isTailscaleMesh) 2 else 1)
                                 allIps.add(score to ip)
                                 if (isWifi && primaryLanIp == null) {
                                     wifiActive = true
@@ -322,6 +324,9 @@ object FileUtils {
                                 } else if (isUsb && !wifiActive && !hotspotLikely && primaryLanIp == null) {
                                     primaryLanIp = ip
                                     interfaceLabel = "USB Tethering ($name)"
+                                } else if (isTailscaleMesh && !wifiActive && !hotspotLikely && primaryLanIp == null) {
+                                    primaryLanIp = ip
+                                    interfaceLabel = "Mesh VPN / Tailscale ($name)"
                                 }
                             }
                         }
@@ -369,7 +374,8 @@ object FileUtils {
         if (parts.size != 4 || parts.any { it !in 0..255 }) return false
         return parts[0] == 10 ||
             (parts[0] == 192 && parts[1] == 168) ||
-            (parts[0] == 172 && parts[1] in 16..31)
+            (parts[0] == 172 && parts[1] in 16..31) ||
+            (parts[0] == 100 && parts[1] in 64..127)
     }
 
     @Suppress("DEPRECATION")
@@ -406,6 +412,39 @@ object FileUtils {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(normalized)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: Throwable) {
             Toast.makeText(context, "Could not open $url", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openHotspotSettings(context: Context) {
+        val candidates = listOf(
+            Intent("android.settings.TETHER_SETTINGS"),
+            Intent(Settings.ACTION_WIRELESS_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS)
+        )
+        for (intent in candidates) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                return
+            } catch (_: Throwable) {
+            }
+        }
+        Toast.makeText(context, "Open Settings → Hotspot & tethering", Toast.LENGTH_SHORT).show()
+    }
+
+    fun openWifiDirectSettings(context: Context) {
+        val candidates = listOf(
+            Intent(Settings.ACTION_WIFI_SETTINGS),
+            Intent(Settings.ACTION_CAST_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS)
+        )
+        for (intent in candidates) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                return
+            } catch (_: Throwable) {
+            }
         }
     }
 

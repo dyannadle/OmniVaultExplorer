@@ -1,20 +1,88 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Stylized vault folder -->
+    <!--
+        Centered strictly inside Android Adaptive Icon 66dp safe zone (x: 21..87, y: 21..87).
+        Emblem bounds: x 29..79 (50dp), y 31..76 (45dp) — never clipped or squished on any launcher!
+    -->
+
+    <!-- Soft drop shadow under folder -->
     <path
-        android:fillColor="#38BDF8"
-        android:pathData="M24,34 L46,34 L53,42 L84,42 C87,42 89,44 89,47 L89,73 C89,76 87,78 84,78 L24,78 C21,78 19,76 19,73 L19,39 C19,36 21,34 24,34 Z" />
+        android:fillColor="#40000000"
+        android:pathData="M34,76.5h40c2.8,0 5,0.9 5,2s-2.2,2 -5,2H34c-2.8,0 -5,-0.9 -5,-2s2.2,-2 5,-2z" />
+
+    <!-- Folder back plate + tab -->
+    <path android:pathData="M33,33 L46.5,33 C48,33 49.4,33.7 50.3,34.9 L53.5,39 L74.5,39 C77.5,39 80,41.5 80,44.5 L80,69.5 C80,73 77,76 73.5,76 L34.5,76 C31,76 28,73 28,69.5 L28,38 C28,35.2 30.2,33 33,33 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="28"
+                android:startY="33"
+                android:endX="80"
+                android:endY="76">
+                <item android:offset="0.0" android:color="#FF0284C7" />
+                <item android:offset="1.0" android:color="#FF0369A1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle inner file sheet peeking inside folder (adds depth) -->
     <path
-        android:fillColor="#0EA5E9"
-        android:pathData="M19,48 L89,48 L89,73 C89,76 87,78 84,78 L24,78 C21,78 19,76 19,73 Z" />
-    <!-- TV broadcast / link node inside -->
+        android:fillColor="#DDE0F2FE"
+        android:pathData="M33,40.5 L75,40.5 C76.4,40.5 77.5,41.6 77.5,43 L77.5,47 L30.5,47 L30.5,43 C30.5,41.6 31.6,40.5 33,40.5 Z" />
+
+    <!-- Main front folder body with vivid cyan-to-blue gradient -->
+    <path android:pathData="M33,44.5 L75,44.5 C78,44.5 80.5,47 80.5,50 L80.5,69.5 C80.5,73.1 77.6,76 74,76 L34,76 C30.4,76 27.5,73.1 27.5,69.5 L27.5,50 C27.5,47 30,44.5 33,44.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="28"
+                android:startY="44"
+                android:endX="80"
+                android:endY="76">
+                <item android:offset="0.0" android:color="#FF38BDF8" />
+                <item android:offset="0.55" android:color="#FF0EA5E9" />
+                <item android:offset="1.0" android:color="#FF2563EB" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Top gloss highlight rim -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M43,58 L65,58 C66.6,58 68,59.4 68,61 L68,67 C68,68.6 66.6,70 65,70 L43,70 C41.4,70 40,68.6 40,67 L40,61 C40,59.4 41.4,58 43,58 Z" />
+        android:fillColor="#33FFFFFF"
+        android:pathData="M33,44.5 L75,44.5 C77.8,44.5 80.1,46.6 80.4,49.3 L27.6,49.3 C27.9,46.6 30.2,44.5 33,44.5 Z" />
+
+    <!-- Crisp dark navy vault circle badge -->
     <path
-        android:fillColor="#0E172A"
-        android:pathData="M48,61 L60,64 L48,67 Z" />
+        android:fillColor="#FF071327"
+        android:pathData="M54,60.2 m-10.2,0 a10.2,10.2 0,1 1,20.4 0 a10.2,10.2 0,1 1,-20.4 0" />
+
+    <!-- Inner bright accent ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF38BDF8"
+        android:strokeWidth="1.6"
+        android:pathData="M54,60.2 m-8.4,0 a8.4,8.4 0,1 1,16.8 0 a8.4,8.4 0,1 1,-16.8 0" />
+
+    <!-- Clean centered play/stream triangle -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M51.4,55.8 L59.4,60.2 L51.4,64.6 Z" />
+
+    <!-- Subtle broadcast/cast arcs top-right of badge (symbolizes TV Cast) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#CCFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:pathData="M67.2,52.2 A7.5,7.5 0 0,1 72.5,57.5" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#88FFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:pathData="M68.2,48.6 A11.2,11.2 0 0,1 76.2,56.5" />
 </vector>

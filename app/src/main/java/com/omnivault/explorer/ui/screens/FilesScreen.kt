@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -101,6 +102,8 @@ fun FilesScreen(
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<FileEntry>?>(null) }
+    var globalSearch by remember { mutableStateOf(false) }
+    var activeLibraryLabel by remember { mutableStateOf<String?>(null) }
 
     var listing by remember { mutableStateOf(DirectoryListingResult(emptyList(), FileSource.LOCAL)) }
     var isLoading by remember { mutableStateOf(true) }
@@ -291,7 +294,7 @@ fun FilesScreen(
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { showHelpGuide = true }, modifier = Modifier.size(34.dp)) {
-                                Icon(Icons.Default.HelpOutline, "Help Guide", tint = AccentCyan, modifier = Modifier.size(20.dp))
+                                Icon(Icons.AutoMirrored.Filled.HelpOutline, "Help Guide", tint = AccentCyan, modifier = Modifier.size(20.dp))
                             }
                             IconButton(onClick = { showBookmarks = true }, modifier = Modifier.size(34.dp)) {
                                 Icon(
@@ -434,58 +437,146 @@ fun FilesScreen(
                         }
                     }
 
-                    // Search bar
-                    if (searchOpen) {
+                    // Compact Live Storage Usage Hero Bar
+                    val primaryVol = volumes.firstOrNull { it.isPrimary }
+                    if (primaryVol != null && primaryVol.totalBytes > 0L) {
+                        val usedBytes = (primaryVol.totalBytes - primaryVol.freeBytes).coerceAtLeast(0L)
+                        val frac = (usedBytes.toFloat() / primaryVol.totalBytes.toFloat()).coerceIn(0f, 1f)
+                        val pct = (frac * 100).toInt()
                         Spacer(Modifier.height(6.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                placeholder = { Text("Search inside current folder (incl. Android/data)...", fontSize = 12.sp) },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            Button(
-                                onClick = {
-                                    scope.launch {
-                                        isLoading = true
-                                        searchResults = repo.searchFiles(currentPath, searchQuery, showHidden)
-                                        isLoading = false
-                                    }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = BgDeep,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Storage: ${FileUtils.formatBytes(usedBytes)} / ${FileUtils.formatBytes(primaryVol.totalBytes)} ($pct%)", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                                    Text("${FileUtils.formatBytes(primaryVol.freeBytes)} free", fontSize = 10.sp, color = if (pct > 85) AccentRose else AccentGreen, fontWeight = FontWeight.Bold)
                                 }
-                            ) { Text("Find") }
+                                Box(modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)).background(SurfaceElevated)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(frac)
+                                            .fillMaxHeight()
+                                            .background(if (pct > 85) AccentRose else if (pct > 70) AccentAmber else AccentCyan, RoundedCornerShape(999.dp))
+                                    )
+                                }
+                            }
                         }
                     }
 
-                    // Quick Jump Chips
+                    // Search bar with Global Storage toggle
+                    if (searchOpen) {
+                        Spacer(Modifier.height(6.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    placeholder = {
+                                        Text(
+                                            if (globalSearch) "Search ALL internal storage..." else "Search inside current folder...",
+                                            fontSize = 12.sp
+                                        )
+                                    },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            isLoading = true
+                                            activeLibraryLabel = null
+                                            val searchRoot = if (globalSearch) primaryRoot else currentPath
+                                            searchResults = repo.searchFiles(searchRoot, searchQuery, showHidden)
+                                            isLoading = false
+                                        }
+                                    }
+                                ) { Text("Find") }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                FilterChip(selected = !globalSearch, onClick = { globalSearch = false }, label = { Text("Current Folder", fontSize = 10.sp) })
+                                FilterChip(selected = globalSearch, onClick = { globalSearch = true }, label = { Text("All Storage", fontSize = 10.sp) })
+                            }
+                        }
+                    }
+
+                    // Active Smart Library indicator bar
+                    activeLibraryLabel?.let { label ->
+                        Spacer(Modifier.height(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = AccentViolet.copy(alpha = 0.16f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, AccentViolet.copy(alpha = 0.5f))
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Smart Library: $label (${searchResults?.size ?: 0})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AccentViolet)
+                                TextButton(
+                                    contentPadding = PaddingValues(4.dp),
+                                    onClick = { activeLibraryLabel = null; searchResults = null }
+                                ) { Text("Exit", fontSize = 11.sp, color = AccentCyan) }
+                            }
+                        }
+                    }
+
+                    // Quick Jump + Smart Library Chips
                     Spacer(Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        QuickChip("Internal") { navigateTo(primaryRoot); selectedPaths = emptySet(); activeFilter = FileFilter.ALL }
-                        QuickChip("Downloads") { navigateTo("$primaryRoot/Download"); selectedPaths = emptySet(); activeFilter = FileFilter.ALL }
-                        QuickChip("DCIM") { navigateTo("$primaryRoot/DCIM"); selectedPaths = emptySet(); activeFilter = FileFilter.ALL }
-                        QuickChip("Movies") { navigateTo("$primaryRoot/Movies"); selectedPaths = emptySet(); activeFilter = FileFilter.ALL }
+                        QuickChip("Internal") { activeLibraryLabel = null; navigateTo(primaryRoot); selectedPaths = emptySet(); activeFilter = FileFilter.ALL }
+                        QuickChip("All Videos", accent = AccentViolet) {
+                            scope.launch {
+                                isLoading = true; activeLibraryLabel = "All Videos"
+                                searchResults = com.omnivault.explorer.tools.StorageAnalyzer.scanSmartCategory("VIDEOS")
+                                isLoading = false
+                            }
+                        }
+                        QuickChip("All Photos", accent = AccentViolet) {
+                            scope.launch {
+                                isLoading = true; activeLibraryLabel = "All Photos"
+                                searchResults = com.omnivault.explorer.tools.StorageAnalyzer.scanSmartCategory("IMAGES")
+                                isLoading = false
+                            }
+                        }
+                        QuickChip("Large >100MB", accent = AccentAmber) {
+                            scope.launch {
+                                isLoading = true; activeLibraryLabel = "Large >100 MB"
+                                searchResults = com.omnivault.explorer.tools.StorageAnalyzer.scanSmartCategory("LARGE")
+                                isLoading = false
+                            }
+                        }
+                        QuickChip("All APKs", accent = AccentGreen) {
+                            scope.launch {
+                                isLoading = true; activeLibraryLabel = "All APKs"
+                                searchResults = com.omnivault.explorer.tools.StorageAnalyzer.scanSmartCategory("APKS")
+                                isLoading = false
+                            }
+                        }
+                        QuickChip("Downloads") { activeLibraryLabel = null; navigateTo("$primaryRoot/Download"); selectedPaths = emptySet(); activeFilter = FileFilter.ALL }
+                        QuickChip("Movies") { activeLibraryLabel = null; navigateTo("$primaryRoot/Movies"); selectedPaths = emptySet(); activeFilter = FileFilter.ALL }
                         QuickChip("Android/data", accent = AccentAmber) {
-                            navigateTo("$primaryRoot/Android/data"); selectedPaths = emptySet(); activeFilter = FileFilter.ALL
+                            activeLibraryLabel = null; navigateTo("$primaryRoot/Android/data"); selectedPaths = emptySet(); activeFilter = FileFilter.ALL
                         }
                         QuickChip("Android/obb", accent = AccentAmber) {
-                            navigateTo("$primaryRoot/Android/obb"); selectedPaths = emptySet(); activeFilter = FileFilter.ALL
+                            activeLibraryLabel = null; navigateTo("$primaryRoot/Android/obb"); selectedPaths = emptySet(); activeFilter = FileFilter.ALL
                         }
                         QuickChip("Root /", accent = AccentRose) {
-                            navigateTo("/"); selectedPaths = emptySet(); activeFilter = FileFilter.ALL
+                            activeLibraryLabel = null; navigateTo("/"); selectedPaths = emptySet(); activeFilter = FileFilter.ALL
                         }
-                        QuickChip("System APKs", accent = AccentRose) {
-                            onOpenAppsManager()
-                        }
-                        QuickChip("TV Devices", accent = AccentGreen) {
-                            onOpenTvTab()
-                        }
+                        QuickChip("System APKs", accent = AccentRose) { onOpenAppsManager() }
+                        QuickChip("TV Devices", accent = AccentGreen) { onOpenTvTab() }
                         volumes.filter { !it.isPrimary }.forEach { vol ->
                             QuickChip(vol.label, accent = AccentGreen) {
-                                navigateTo(vol.path); selectedPaths = emptySet(); activeFilter = FileFilter.ALL
+                                activeLibraryLabel = null; navigateTo(vol.path); selectedPaths = emptySet(); activeFilter = FileFilter.ALL
                             }
                         }
                     }

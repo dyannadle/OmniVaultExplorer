@@ -199,23 +199,37 @@ fun TvShareScreen() {
                             Text("Router Isolation Likely Blocking Your TV", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = AccentRose)
                         }
                         Text(
-                            "Your phone can reach the router ($gw), but NO TV or other device answered. On D-Link / TP-Link / Jio / Airtel routers:\n" +
-                                "1) Open Router Admin ($gw) → Wireless / Wi-Fi settings\n" +
-                                "2) Turn OFF 'AP Isolation' / 'Client Isolation' / 'Multi-User Isolation'\n" +
-                                "3) Connect phone & TV to the same band (both 2.4 GHz or both 5 GHz)\n" +
-                                "4) Fast bypass: Turn ON phone Mobile Hotspot & connect your TV to it!",
+                            "Your phone can reach the router ($gw), but NO TV or other device answered. You can fix it WITHOUT changing router settings or by disabling isolation:\n" +
+                                "• Fastest (no router change): Tap Hotspot below → connect your TV to your phone's Hotspot.\n" +
+                                "• Router fix: Open $gw → Wireless → uncheck 'Enable Wireless Isolation'.\n" +
+                                "• Over internet (no router change): Install Tailscale on phone & TV (OmniVault detects 100.x.x.x mesh IPs automatically!).",
                             fontSize = 11.sp,
                             color = TextSecondary
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { FileUtils.openUrlInBrowser(context, "http://$gw") }) {
-                                Text("Open Router ($gw)", fontSize = 11.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                onClick = { FileUtils.openHotspotSettings(context) }
+                            ) {
+                                Text("Hotspot", fontSize = 11.sp)
                             }
-                            OutlinedButton(onClick = {
-                                val p = netStatus.primaryIp?.substringBeforeLast('.') ?: "192.168.0"
-                                diagnoseIp = "$p.5"
-                            }) {
-                                Text("Diagnose TV IP", fontSize = 11.sp)
+                            OutlinedButton(
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                onClick = { FileUtils.openUrlInBrowser(context, "http://$gw") }
+                            ) {
+                                Text("Router", fontSize = 11.sp)
+                            }
+                            OutlinedButton(
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                onClick = {
+                                    val p = netStatus.primaryIp?.substringBeforeLast('.') ?: "192.168.0"
+                                    diagnoseIp = "$p.5"
+                                }
+                            ) {
+                                Text("Test IP", fontSize = 11.sp)
                             }
                         }
                     }
@@ -498,6 +512,24 @@ fun TvShareScreen() {
                                 Text("Scan with another phone/tablet or open URL on TV", fontSize = 11.sp, color = TextSecondary)
                             }
                             Text(tvState.lastActivity, fontSize = 11.sp, color = AccentGreen)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().background(SurfaceCard, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                Text("Served: ${FileUtils.formatBytes(tvState.bytesServed)}", fontSize = 10.sp, color = AccentCyan, fontWeight = FontWeight.Bold)
+                                Text("Requests: ${tvState.requestCount}", fontSize = 10.sp, color = TextPrimary, fontWeight = FontWeight.Bold)
+                            }
+                            if (tvState.recentLogs.isNotEmpty()) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().background(Color(0xFF040914), RoundedCornerShape(8.dp)).padding(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text("Live Activity Log", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                                    tvState.recentLogs.take(5).forEach { line ->
+                                        Text(line, fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = AccentGreen.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
                         }
                     }
 

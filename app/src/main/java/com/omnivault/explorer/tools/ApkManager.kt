@@ -376,5 +376,25 @@ object ApkManager {
         }
     }
 
+    suspend fun exportAppsListCsv(apps: List<AppInfoEntry>): File? = withContext(Dispatchers.IO) {
+        return@withContext try {
+            val outDir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "OmniVault_APKs"
+            ).apply { mkdirs() }
+            val dst = File(outDir, "installed_apps_${System.currentTimeMillis() / 1000}.csv")
+            val sb = StringBuilder("App Name,Package Name,Version,Partition,Size Bytes,Enabled,Installed,APK Path\n")
+            apps.forEach { a ->
+                val cleanName = a.appName.replace("\"", "\"\"")
+                val cleanPath = a.apkPath.replace("\"", "\"\"")
+                sb.append("\"$cleanName\",\"${a.packageName}\",\"${a.versionName}\",\"${a.partitionTag}\",${a.apkSize},${a.isEnabled},${a.isInstalledForUser},\"$cleanPath\"\n")
+            }
+            dst.writeText(sb.toString())
+            dst
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     private fun escapeShell(s: String): String = s.replace("'", "'\\''")
 }

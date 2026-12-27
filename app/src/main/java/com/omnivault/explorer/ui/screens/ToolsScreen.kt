@@ -125,6 +125,41 @@ private fun StorageAnalyzerTab() {
             }
         }
 
+        item {
+            var cleaning by remember { mutableStateOf(false) }
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = SurfaceCard,
+                border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Empty Folder Cleaner", fontWeight = FontWeight.Bold, color = TextPrimary)
+                        Text("Removes leftover empty directories across shared storage", fontSize = 11.sp, color = TextSecondary)
+                    }
+                    OutlinedButton(
+                        enabled = !cleaning,
+                        onClick = {
+                            cleaning = true
+                            scope.launch {
+                                val count = StorageAnalyzer.cleanEmptyFolders()
+                                cleaning = false
+                                Toast.makeText(
+                                    context,
+                                    if (count > 0) "Cleaned $count empty folder(s)!" else "No empty folders found.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    ) { Text(if (cleaning) "..." else "Clean") }
+                }
+            }
+        }
+
         if (analyzing) {
             item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = AccentCyan) }
         }
@@ -316,8 +351,25 @@ private fun SystemApkManagerTab(onJumpToFolder: ((String) -> Unit)?) {
                         color = TextSecondary
                     )
                 }
-                IconButton(onClick = { refreshTick++ }, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Default.Refresh, "Refresh", tint = AccentCyan, modifier = Modifier.size(18.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = {
+                            scope.launch {
+                                val f = ApkManager.exportAppsListCsv(apps)
+                                Toast.makeText(
+                                    context,
+                                    if (f != null) "Exported ${apps.size} apps to Download/OmniVault_APKs/${f.name}" else "Export failed",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(Icons.Default.Download, "Export CSV", tint = AccentGreen, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = { refreshTick++ }, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Default.Refresh, "Refresh", tint = AccentCyan, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }

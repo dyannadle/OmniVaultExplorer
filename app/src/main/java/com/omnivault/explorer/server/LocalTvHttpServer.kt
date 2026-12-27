@@ -45,7 +45,8 @@ class LocalTvHttpServer(
     private val pinCode: String?,
     private val allowUpload: Boolean,
     private val onClientActivity: (String) -> Unit = {},
-    private val onRemotePlayRequest: (RemotePlayRequest) -> Unit = {}
+    private val onRemotePlayRequest: (RemotePlayRequest) -> Unit = {},
+    private val onBytesServed: (Long) -> Unit = {}
 ) {
     private val running = AtomicBoolean(false)
     private var serverSocket: ServerSocket? = null
@@ -518,13 +519,20 @@ class LocalTvHttpServer(
                 raf.seek(start)
                 val buf = ByteArray(64 * 1024)
                 var remaining = length
+                var batch = 0L
                 while (remaining > 0L && running.get()) {
                     val toRead = minOf(buf.size.toLong(), remaining).toInt()
                     val n = raf.read(buf, 0, toRead)
                     if (n <= 0) break
                     output.write(buf, 0, n)
                     remaining -= n
+                    batch += n
+                    if (batch >= 256 * 1024L) {
+                        onBytesServed(batch)
+                        batch = 0L
+                    }
                 }
+                if (batch > 0L) onBytesServed(batch)
             }
             output.flush()
         }

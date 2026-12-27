@@ -38,6 +38,10 @@ data class TvServerState(
     val rootPath: String = "",
     val networkWarning: String? = null,
     val mDnsRegistered: Boolean = false,
+    val bytesServed: Long = 0L,
+    val requestCount: Int = 0,
+    val startedAt: Long = 0L,
+    val recentLogs: List<String> = emptyList(),
     val lastActivity: String = "Server stopped",
     val error: String? = null
 )
@@ -106,10 +110,20 @@ class TvServerService : Service() {
                 pinCode = if (pinEnabled) pinCode else null,
                 allowUpload = allowUpload,
                 onClientActivity = { msg ->
-                    _state.value = _state.value.copy(lastActivity = msg)
+                    val cur = _state.value
+                    val stamp = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())
+                    _state.value = cur.copy(
+                        lastActivity = msg,
+                        requestCount = cur.requestCount + 1,
+                        recentLogs = (listOf("[$stamp] $msg") + cur.recentLogs).take(12)
+                    )
                 },
                 onRemotePlayRequest = { req ->
                     handleIncomingRemotePlay(req)
+                },
+                onBytesServed = { delta ->
+                    val cur = _state.value
+                    _state.value = cur.copy(bytesServed = cur.bytesServed + delta)
                 }
             )
             httpServer.start()
@@ -126,6 +140,10 @@ class TvServerService : Service() {
                 rootPath = rootPath,
                 networkWarning = netStatus.warning,
                 mDnsRegistered = registered,
+                bytesServed = 0L,
+                requestCount = 0,
+                startedAt = System.currentTimeMillis(),
+                recentLogs = listOf("Server started on $url"),
                 lastActivity = if (netStatus.warning == null) "Listening on $url" else "Listening locally (connect Wi-Fi/Hotspot for TV)",
                 error = null
             )

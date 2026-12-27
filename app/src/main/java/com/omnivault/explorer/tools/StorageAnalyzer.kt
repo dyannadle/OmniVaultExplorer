@@ -138,4 +138,90 @@ object StorageAnalyzer {
                 scannedAt = System.currentTimeMillis()
             )
         }
+
+    /** Finds and removes empty directories in shared storage (skips Android/, hidden system dirs, and Recycle Bin). */
+    suspend fun cleanEmptyFolders(rootPath: String = Environment.getExternalStorageDirectory().absolutePath): Int =
+        withContext(Dispatchers.IO) {
+            val root = File(rootPath)
+            val dirs = mutableListOf<File>()
+            val queue = ArrayDeque<File>()
+            queue.add(root)
+            var visited = 0
+            while (queue.isNotEmpty() && visited < 10_000) {
+                val cur = queue.removeFirst()
+                visited++
+                val kids = try { cur.listFiles() } catch (_: Throwable) { null } ?: continue
+                for (k in kids) {
+                    if (k.isDirectory) {
+                        val abs = k.absolutePath
+                        if (!abs.contains("/Android/data") && !abs.contains("/Android/obb") && !abs.contains(".omnivault_trash") && !k.name.startsWith(".")) {
+                            dirs.add(k)
+                            queue.add(k)
+                        }
+                    }
+                }
+            }
+            var removed = 0
+            // Process deepest directories first so nested empty chains clean up in one pass
+            for (d in dirs.sortedByDescending { it.absolutePath.length }) {
+                val list = try { d.list() } catch (_: Throwable) { null }
+                if (list != null && list.isEmpty()) {
+                    if (runCatching { d.delete() }.getOrDefault(false)) removed++
+                }
+            }
+            removed
+        }
+
+    /** Fast global Smart Library scan across all shared storage (Videos, Images, Audio, APKs, Large >100MB, Docs). */
+    suspend fun scanSmartCategory(
+        category: String,
+        rootPath: String = Environment.getExternalStorageDirectory().absolutePath,
+        maxResults: Int = 250
+    ): List<FileEntry> = withContext(Dispatchers.IO) {
+        val results = mutableListOf<FileEntry>()
+        val queue = ArrayDeque<File>()
+        queue.add(File(rootPath))
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 12_000 && results.size < maxResults * 2) {
+            val dir = queue.removeFirst()
+            visited++
+            val kids = try { dir.listFiles() } catch (_: Throwable) { null } ?: continue
+            for (f in kids) {
+                val abs = f.absolutePath
+                if (f.isDirectory) {
+                    if (!abs.contains("/Android/data") && !abs.contains("/Android/obb") && !abs.contains(".omnivault_trash") && !abs.contains(".thumbnails")) {
+                        queue.add(f)
+                    }
+                    continue
+                }
+                val match = when (category) {
+                    "VIDEOS" -> FileUtils.isVideo(f.name)
+                    "IMAGES" -> FileUtils.isImage(f.name)
+                    "AUDIO" -> FileUtils.isAudio(f.name)
+                    "APKS" -> FileUtils.isApk(f.name)
+                    "DOCS" -> FileUtils.isDoc(f.name)
+                    "ARCHIVES" -> FileUtils.isArchive(f.name)
+                    "LARGE" -> f.length() >= 100L * 1024L * 1024L
+                    else -> false
+                }
+                if (match) {
+                    results.add(
+                        FileEntry(
+                            name = f.name,
+                            path = abs,
+                            isDirectory = false,
+                            size = f.length(),
+                            lastModified = f.lastModified(),
+                            isHidden = f.name.startsWith("."),
+                            source = FileSource.LOCAL
+                        )
+                    )
+                }
+            }
+        }
+        when (category) {
+            "LARGE" -> results.sortedByDescending { it.size }.take(maxResults)
+            else -> results.sortedByDescending { it.lastModified }.take(maxResults)
+        }
+    }
 }
