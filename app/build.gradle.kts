@@ -11,8 +11,8 @@ android {
         applicationId = "com.omnivault.explorer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "3.3.0"
+        versionCode = 7
+        versionName = "3.4.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -53,7 +53,16 @@ android {
 
     packaging {
         resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += listOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/INDEX.LIST",
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+                "META-INF/BCKEY.DSA",
+                "META-INF/BCKEY.SF"
+            )
         }
     }
 }
@@ -65,6 +74,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
     implementation("androidx.activity:activity-compose:1.9.1")
     implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     implementation(platform("androidx.compose:compose-bom:2024.06.00"))
     implementation("androidx.compose.ui:ui")
@@ -79,6 +89,11 @@ dependencies {
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
 
-    // Pure-Java QR code generator for easy Phone -> TV connection
+    // Pure-Java QR code generator for easy Phone -> TV & Wi-Fi Join QR codes
     implementation("com.google.zxing:core:3.5.3")
+
+    // Network Share Clients: SMB2/3 (Windows/NAS/Routers), FTP/FTPS, SFTP/SSH
+    implementation("com.hierynomus:smbj:0.13.0")
+    implementation("commons-net:commons-net:3.11.1")
+    implementation("com.github.mwiede:jsch:0.2.18")
 }

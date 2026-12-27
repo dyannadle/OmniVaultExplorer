@@ -67,6 +67,7 @@ fun ToolsScreen(
                 Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Shell", fontSize = 12.sp) })
                 Tab(selected = selectedTab == 3, onClick = { selectedTab = 3 }, text = { Text("Vault", fontSize = 12.sp) })
                 Tab(selected = selectedTab == 4, onClick = { selectedTab = 4 }, text = { Text("Device & Net", fontSize = 12.sp) })
+                Tab(selected = selectedTab == 5, onClick = { selectedTab = 5 }, text = { Text("Sync & Theme", fontSize = 12.sp) })
             }
         }
 
@@ -76,6 +77,7 @@ fun ToolsScreen(
             2 -> ShellConsoleTab()
             3 -> EncryptedVaultTab(onJumpToFolder = onJumpToFolder)
             4 -> DeviceInfoTab()
+            5 -> SyncAndThemeTab()
         }
     }
 }
@@ -1039,3 +1041,158 @@ private fun InfoRow(label: String, value: String) {
         Text(value, fontSize = 12.sp, color = TextPrimary, fontWeight = FontWeight.SemiBold)
     }
 }
+
+@Composable
+private fun SyncAndThemeTab() {
+    val context = LocalContext.current
+    val app = OmniVaultApp.instance
+    val themeMode by app.settingsStore.themeMode.collectAsState()
+    val tvModeSetting by app.settingsStore.tvModeSetting.collectAsState()
+    val syncProfiles by app.folderSyncStore.profiles.collectAsState()
+    val scope = rememberCoroutineScope()
+    val root = android.os.Environment.getExternalStorageDirectory().absolutePath
+
+    var showAddSync by remember { mutableStateOf(false) }
+    var syncName by remember { mutableStateOf("Camera Backup") }
+    var syncSrc by remember { mutableStateOf("$root/DCIM/Camera") }
+    var syncDst by remember { mutableStateOf("$root/Download/OmniVault_Backup/Camera") }
+    var syncHours by remember { mutableStateOf(12L) }
+    var syncDeleteMissing by remember { mutableStateOf(false) }
+    var syncingId by remember { mutableStateOf<String?>(null) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            InfoCard("App Theme Switcher") {
+                Text("Switches all screens instantly:", fontSize = 11.sp, color = TextSecondary)
+                com.omnivault.explorer.core.AppThemeMode.entries.forEach { mode ->
+                    val selected = themeMode == mode
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) AccentCyan.copy(alpha = 0.16f) else BgDeep,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) AccentCyan else BorderSubtle),
+                        modifier = Modifier.fillMaxWidth().clickable { app.settingsStore.setThemeMode(mode) }
+                    ) {
+                        Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column {
+                                Text(mode.label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (selected) AccentCyan else TextPrimary)
+                                Text(mode.subtitle, fontSize = 10.sp, color = TextSecondary)
+                            }
+                            if (selected) Icon(Icons.Default.CheckCircle, null, tint = AccentCyan, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            InfoCard("Android TV Leanback Mode") {
+                Text(
+                    "Auto-enabled on Android TVs (Mi TV, Google TV). Switch ON to preview the 10-foot D-pad remote interface anytime.",
+                    fontSize = 11.sp,
+                    color = TextSecondary
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    com.omnivault.explorer.core.TvModeSetting.entries.forEach { setting ->
+                        FilterChip(
+                            selected = tvModeSetting == setting,
+                            onClick = { app.settingsStore.setTvModeSetting(setting) },
+                            label = { Text(setting.label.substringBefore(" "), fontSize = 11.sp) }
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            InfoCard("Scheduled Folder Backup & Sync") {
+                Text(
+                    "Automatically copies new/updated files in the background using Android WorkManager (survives reboots).",
+                    fontSize = 11.sp,
+                    color = TextSecondary
+                )
+                Button(onClick = { showAddSync = !showAddSync }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(if (showAddSync) Icons.Default.Close else Icons.Default.Add, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (showAddSync) "Cancel" else "Add Scheduled Backup Job")
+                }
+
+                if (showAddSync) {
+                    Spacer(Modifier.height(4.dp))
+                    OutlinedTextField(value = syncName, onValueChange = { syncName = it }, label = { Text("Job Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = syncSrc, onValueChange = { syncSrc = it }, label = { Text("Source Folder") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = syncDst, onValueChange = { syncDst = it }, label = { Text("Destination Backup Folder") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(1L, 6L, 12L, 24L).forEach { h ->
+                            FilterChip(selected = syncHours == h, onClick = { syncHours = h }, label = { Text("Every ${h}h", fontSize = 10.sp) })
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = syncDeleteMissing, onCheckedChange = { syncDeleteMissing = it })
+                        Text("Mirror mode (delete files removed from source)", fontSize = 11.sp, color = TextPrimary)
+                    }
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            if (syncSrc.isNotBlank() && syncDst.isNotBlank()) {
+                                app.folderSyncStore.save(
+                                    com.omnivault.explorer.tools.SyncProfile(
+                                        name = syncName.ifBlank { "Folder Sync" },
+                                        sourcePath = syncSrc.trim(),
+                                        destPath = syncDst.trim(),
+                                        intervalHours = syncHours,
+                                        deleteMissing = syncDeleteMissing
+                                    )
+                                )
+                                showAddSync = false
+                                Toast.makeText(context, "Scheduled sync job saved!", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    ) { Text("Save Backup Job") }
+                }
+            }
+        }
+
+        items(syncProfiles, key = { it.id }) { p ->
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = SurfaceCard,
+                border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(p.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = TextPrimary)
+                            Text("Every ${p.intervalHours}h • ${p.lastStatus}", fontSize = 11.sp, color = if (p.lastStatus.startsWith("OK")) AccentGreen else AccentAmber)
+                        }
+                        Switch(checked = p.enabled, onCheckedChange = { app.folderSyncStore.toggleEnabled(p.id, it) })
+                    }
+                    Text("From: ${p.sourcePath}", fontSize = 10.sp, color = TextSecondary, maxLines = 1)
+                    Text("To: ${p.destPath}", fontSize = 10.sp, color = TextSecondary, maxLines = 1)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            enabled = syncingId != p.id,
+                            onClick = {
+                                scope.launch {
+                                    syncingId = p.id
+                                    val res = app.folderSyncStore.runProfileNow(p)
+                                    Toast.makeText(context, "${p.name}: ${res.lastStatus}", Toast.LENGTH_SHORT).show()
+                                    syncingId = null
+                                }
+                            }
+                        ) {
+                            Text(if (syncingId == p.id) "Syncing..." else "Sync Now", fontSize = 11.sp)
+                        }
+                        OutlinedButton(onClick = { app.folderSyncStore.delete(p.id) }) {
+                            Text("Delete", fontSize = 11.sp, color = AccentRose)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

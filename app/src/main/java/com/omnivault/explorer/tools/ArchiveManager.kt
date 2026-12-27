@@ -7,9 +7,19 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.nio.charset.StandardCharsets
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+
+data class ZipEntryInfo(
+    val name: String,
+    val isDirectory: Boolean,
+    val size: Long,
+    val compressedSize: Long,
+    val time: Long
+)
 
 object ArchiveManager {
 
@@ -57,7 +67,6 @@ object ArchiveManager {
                     val outFile = File(destDir, entry.name)
                     val canonicalOut = outFile.canonicalPath
                     if (!canonicalOut.startsWith("$canonicalDest/")) {
-                        // Skip unsafe zip-slip entry
                         zis.closeEntry()
                         entry = zis.nextEntry
                         continue
@@ -80,19 +89,65 @@ object ArchiveManager {
         }
     }
 
-    suspend fun listZipContents(zipFile: File): List<String> = withContext(Dispatchers.IO) {
-        val items = mutableListOf<String>()
+    suspend fun inspectZipEntries(zipFile: File, maxEntries: Int = 500): List<ZipEntryInfo> = withContext(Dispatchers.IO) {
+        val list = mutableListOf<ZipEntryInfo>()
         try {
-            ZipInputStream(BufferedInputStream(FileInputStream(zipFile))).use { zis ->
-                var entry = zis.nextEntry
-                while (entry != null && items.size < 200) {
-                    items.add(entry.name)
-                    zis.closeEntry()
-                    entry = zis.nextEntry
+            ZipFile(zipFile).use { zf ->
+                val en = zf.entries()
+                while (en.hasMoreElements() && list.size < maxEntries) {
+                    val e = en.nextElement()
+                    list.add(
+                        ZipEntryInfo(
+                            name = e.name,
+                            isDirectory = e.isDirectory,
+                            size = e.size.coerceAtLeast(0L),
+                            compressedSize = e.compressedSize.coerceAtLeast(0L),
+                            time = e.time
+                        )
+                    )
                 }
             }
         } catch (_: Throwable) {
         }
-        items
+        list.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
+    }
+
+    suspend fun readZipEntryText(zipFile: File, entryName: String, maxBytes: Int = 128 * 1024): String? = withContext(Dispatchers.IO) {
+        try {
+            ZipFile(zipFile).use { zf ->
+                val e = zf.getEntry(entryName) ?: return@withContext null
+                zf.getInputStream(e).use { ins ->
+                    val buf = ByteArray(maxBytes)
+                    val n = ins.read(buf)
+                    if (n <= 0) "" else String(buf, 0, n, StandardCharsets.UTF_8)
+                }
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    suspend fun extractSingleEntry(zipFile: File, entryName: String, destDir: File): File? = withContext(Dispatchers.IO) {
+        try {
+            destDir.mkdirs()
+            val canonicalDest = destDir.canonicalPath
+            ZipFile(zipFile).use { zf ->
+                val e = zf.getEntry(entryName) ?: return@withContext null
+                val outFile = File(destDir, File(entryName).name)
+                if (!outFile.canonicalPath.startsWith("$canonicalDest/")) return@withContext null
+                zf.getInputStream(e).use { ins ->
+                    BufferedOutputStream(FileOutputStream(outFile)).use { bos ->
+                        ins.copyTo(bos, 32 * 1024)
+                    }
+                }
+                outFile
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    suspend fun listZipContents(zipFile: File): List<String> = withContext(Dispatchers.IO) {
+        inspectZipEntries(zipFile, 200).map { it.name }
     }
 }

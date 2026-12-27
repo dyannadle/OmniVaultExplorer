@@ -1,0 +1,74 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Deep navy-to-sapphire widescreen background for Android TV launcher -->
+    <path android:pathData="M0,0h320v180h-320z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="320"
+                android:endY="180">
+                <item android:offset="0.0" android:color="#FF050B18" />
+                <item android:offset="0.55" android:color="#FF0B1F3F" />
+                <item android:offset="1.0" android:color="#FF0B3B66" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Ambient cyan glow -->
+    <path android:pathData="M110,90m-75,0a75,75 0,1 1,150 0a75,75 0,1 1,-150 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="110"
+                android:centerY="90"
+                android:gradientRadius="75">
+                <item android:offset="0.0" android:color="#4038BDF8" />
+                <item android:offset="1.0" android:color="#00050B18" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Folder back plate -->
+    <path
+        android:fillColor="#FF0284C7"
+        android:pathData="M78,56 L102,56 C105,56 108,57.5 110,60 L116,66 L146,66 C151,66 155,70 155,75 L155,116 C155,121 151,125 146,125 L80,125 C75,125 71,121 71,116 L71,63 C71,59 74,56 78,56 Z" />
+    <!-- Folder front body -->
+    <path
+        android:fillColor="#FF38BDF8"
+        android:pathData="M78,74 L148,74 C153,74 157,78 157,83 L157,116 C157,121 153,125 148,125 L78,125 C73,125 69,121 69,116 L69,83 C69,78 73,74 78,74 Z" />
+    <!-- Vault badge -->
+    <path
+        android:fillColor="#FF071327"
+        android:pathData="M113,99.5 m-16,0 a16,16 0,1 1,32 0 a16,16 0,1 1,-32 0" />
+    <!-- Play triangle -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M108.5,92.5 L121.5,99.5 L108.5,106.5 Z" />
+    <!-- Cast arcs -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#CCFFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M135,84 A14,14 0 0,1 145,94" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#88FFFFFF"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:pathData="M137,77 A21,21 0 0,1 152,92" />
+    <!-- Accent bar representing TV UI text block -->
+    <path
+        android:fillColor="#FFE0F2FE"
+        android:pathData="M180,78h72a4,4 0 0,1 0,8h-72a4,4 0 0,1 0,-8z" />
+    <path
+        android:fillColor="#FF38BDF8"
+        android:pathData="M180,96h48a4,4 0 0,1 0,8h-48a4,4 0 0,1 0,-8z" />
+    <path
+        android:fillColor="#8094A3B8"
+        android:pathData="M180,113h30a3,3 0 0,1 0,6h-30a3,3 0 0,1 0,-6z" />
+</vector>

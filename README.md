@@ -1,6 +1,15 @@
-# OmniVault Explorer (v3.3.0)
+# OmniVault Explorer (v3.4.0)
 
 Modern Android file explorer built with **Kotlin**, **Jetpack Compose**, and **Material 3**.
+
+## What's New in v3.4.0
+- **SMB / FTP / SFTP Network Share Client** — Browse PC shares, routers, and NAS drives directly inside OmniVault (`smbj` SMB2/3, `commons-net` FTP, `mwiede/jsch` SFTP with ed25519 support) with saved connections, download, upload, mkdir, and delete.
+- **OmniDrop Cross-Device LAN File Transfer** — Beam one or more files simultaneously across multiple selected devices on the same Wi-Fi/Hotspot (`/api/drop/receive` → `Download/OmniVault_Drop/`), with live byte-level progress bars and a browser-friendly QR drop tab for non-OmniVault devices.
+- **Built-in Wi-Fi / Hotspot Join QR Generator** — Generates standard `WIFI:T:WPA;S:...;P:...;;` camera-scannable QR codes plus a companion OmniVault server QR in **TV Share → Wi-Fi QR**.
+- **Dual-Pane Split View** — Vertical or side-by-side dual folder browser inside **Files** with quick-jump chips (including `Android/data`) and 1-tap Copy/Move across panes.
+- **Built-in PDF Viewer & ZIP Archive Browser** — Native `PdfRenderer` viewer (zoom 1x–2.5x, Prev/Next, page slider) and interactive `.zip` browser (filter, preview text/code files in-place, extract single entries or Extract All with Zip-Slip protection).
+- **Dedicated Android TV Leanback UI Mode** — 10-foot remote-friendly interface (`tv_banner`, `LEANBACK_LAUNCHER`, D-pad focus rings), auto-enabled on Android TVs (Mi TV, Google TV) and toggleable anytime in **Tools → Sync & Theme**.
+- **Theme Switcher & Scheduled Folder Backup/Sync** — Live instant switching between **Slate Dark**, **AMOLED Black**, and **Light Material You** (Android 12+ dynamic colors), plus `WorkManager`-backed scheduled incremental folder backup/sync profiles (every 1h/6h/12h/24h, optional mirror mode, and **Sync Now**).
 
 ## What's New in v3.3.0
 - **Redesigned Adaptive & Monochrome App Icon** — Rebuilt strictly inside Android's 66dp adaptive icon safe zone so the folder emblem is never clipped or compressed on squircle/circle launchers, with a navy-to-sapphire gradient, cyan ambient glow, layered inner sheet, vault badge, TV cast arcs, and Android 13+ monochrome support.
@@ -48,11 +57,11 @@ Modern Android file explorer built with **Kotlin**, **Jetpack Compose**, and **M
 - **Deleted Files & Recovery Hub** — Recycle Bin (local + Shizuku), Android 11+ MediaStore Trash, and residual/cache/thumbnail deep scanner
 
 ## Download APK
-- **[Download OmniVaultExplorer-v3.3.apk](https://github.com/dyannadle/OmniVaultExplorer/raw/main/releases/OmniVaultExplorer-v3.3.apk)** (updates cleanly over v3.0 / v3.1 / v3.2)
-- Previous releases: [v3.2.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.2.apk) • [v3.1.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.1.apk) • [v3.0.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.apk) • [v2.0.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v2.apk)
+- **[Download OmniVaultExplorer-v3.4.apk](https://github.com/dyannadle/OmniVaultExplorer/raw/main/releases/OmniVaultExplorer-v3.4.apk)** (updates cleanly over v3.0 / v3.1 / v3.2 / v3.3)
+- Previous releases: [v3.3.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.3.apk) • [v3.2.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.2.apk) • [v3.1.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.1.apk) • [v3.0.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.apk) • [v2.0.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v2.apk)
 
 ## Setup
-1. Install `OmniVaultExplorer-v3.3.apk`.
+1. Install `OmniVaultExplorer-v3.4.apk`.
 2. Open the **Access** tab and grant **All Files Access**.
 3. For `Android/data`, `Android/obb`, and **no-root system APK uninstalling**: enable **Developer Options → Wireless debugging**, install & start **Shizuku**, then tap **Authorize Shizuku**.
 4. For **direct TV playback & remote file browsing**: connect both phone and TV/device to the **same Wi-Fi network** (or Hotspot), open **TV Share → Scan**, and tap **Play on TV** on any video in **Files**.

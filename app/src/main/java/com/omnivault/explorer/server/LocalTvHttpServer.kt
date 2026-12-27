@@ -291,6 +291,51 @@ class LocalTvHttpServer(
                     sendJson(output, if (ok) 200 else 500, JSONObject().put("ok", ok).toString())
                 }
 
+                // OmniDrop cross-device LAN transfer receiver (saves to Download/OmniVault_Drop/)
+                pathPart == "/api/drop/receive" && method == "POST" -> {
+                    val rawName = headers["x-filename"]?.let { safeUrlDecode(it) } ?: "drop_${System.currentTimeMillis()}"
+                    val sender = headers["x-sender"]?.let { safeUrlDecode(it) } ?: remoteIp
+                    val safeName = File(rawName).name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "drop_${System.currentTimeMillis()}" }
+                    val inbox = com.omnivault.explorer.network.LanDropManager.dropInboxDir()
+                    var dst = File(inbox, safeName)
+                    if (dst.exists()) {
+                        val base = safeName.substringBeforeLast('.')
+                        val ext = if (safeName.contains('.')) ".${safeName.substringAfterLast('.')}" else ""
+                        dst = File(inbox, "${base}_${System.currentTimeMillis() % 10000}$ext")
+                    }
+                    try {
+                        var total = 0L
+                        FileOutputStream(dst).use { out ->
+                            var remaining = contentLength
+                            val buf = ByteArray(64 * 1024)
+                            while (remaining > 0L) {
+                                val toRead = minOf(buf.size.toLong(), remaining).toInt()
+                                val n = input.read(buf, 0, toRead)
+                                if (n <= 0) break
+                                out.write(buf, 0, n)
+                                remaining -= n
+                                total += n
+                            }
+                        }
+                        com.omnivault.explorer.network.LanDropManager.recordReceivedFile(dst.name, sender)
+                        reportActivity("OmniDrop received ${dst.name} (${FileUtils.formatBytes(total)}) from $sender", force = true)
+                        sendJson(output, 200, JSONObject().put("ok", true).put("name", dst.name).put("size", total).toString())
+                    } catch (t: Throwable) {
+                        sendJson(output, 500, JSONObject().put("error", t.message ?: "Drop write failed").toString())
+                    }
+                }
+
+                pathPart == "/api/drop/inbox" && method == "GET" -> {
+                    val inbox = com.omnivault.explorer.network.LanDropManager.dropInboxDir()
+                    val arr = JSONArray()
+                    inbox.listFiles()?.sortedByDescending { it.lastModified() }?.take(100)?.forEach { f ->
+                        if (f.isFile) {
+                            arr.put(JSONObject().put("name", f.name).put("size", f.length()).put("lastModified", f.lastModified()))
+                        }
+                    }
+                    sendJson(output, 200, arr.toString())
+                }
+
                 // Direct zero-touch playback endpoint for OmniVault-to-OmniVault casting
                 pathPart == "/api/remote/play" && method == "POST" -> {
                     val body = readBodyBytes(input, contentLength.coerceAtMost(64 * 1024)).toString(StandardCharsets.UTF_8)

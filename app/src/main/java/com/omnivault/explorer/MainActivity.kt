@@ -44,12 +44,17 @@ class MainActivity : ComponentActivity() {
         handleIncomingShare(intent)
 
         setContent {
-            OmniVaultTheme {
+            val app = OmniVaultApp.instance
+            val themeMode by app.settingsStore.themeMode.collectAsState()
+            val tvModeActive by app.settingsStore.tvModeActive.collectAsState()
+            OmniVaultTheme(mode = themeMode) {
                 var currentTab by remember { mutableStateOf(NavTab.FILES) }
                 var toolsInitialTab by remember { mutableStateOf(0) }
                 var pendingFolderJump by remember { mutableStateOf<String?>(null) }
+                var tvShowShares by remember { mutableStateOf(false) }
+                var tvShowDrop by remember { mutableStateOf(false) }
 
-                val incomingRemotePlay by OmniVaultApp.instance.incomingRemotePlay.collectAsState()
+                val incomingRemotePlay by app.incomingRemotePlay.collectAsState()
 
                 LaunchedEffect(openTvRequested.value) {
                     if (openTvRequested.value) {
@@ -58,50 +63,71 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                Scaffold(
-                    containerColor = BgDeep,
-                    bottomBar = {
-                        NavigationBar(containerColor = SurfaceCard) {
-                            NavTab.entries.forEach { tab ->
-                                NavigationBarItem(
-                                    selected = currentTab == tab,
-                                    onClick = { currentTab = tab },
-                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = { Text(tab.label, maxLines = 1) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = AccentCyan,
-                                        selectedTextColor = AccentCyan,
-                                        indicatorColor = AccentCyan.copy(alpha = 0.14f),
-                                        unselectedIconColor = TextSecondary,
-                                        unselectedTextColor = TextSecondary
+                if (tvModeActive) {
+                    TvLeanbackScreen(
+                        onOpenNetworkShares = { tvShowShares = true },
+                        onOpenLanDrop = { tvShowDrop = true },
+                        onExitTvMode = { currentTab = NavTab.FILES }
+                    )
+                    if (tvShowShares) {
+                        com.omnivault.explorer.ui.components.NetworkShareBrowserDialog(onDismiss = { tvShowShares = false })
+                    }
+                    if (tvShowDrop) {
+                        com.omnivault.explorer.ui.components.LanDropDialog(
+                            onOpenInboxFolder = {
+                                app.settingsStore.setTvModeSetting(com.omnivault.explorer.core.TvModeSetting.OFF)
+                                pendingFolderJump = it
+                                currentTab = NavTab.FILES
+                            },
+                            onDismiss = { tvShowDrop = false }
+                        )
+                    }
+                } else {
+                    Scaffold(
+                        containerColor = BgDeep,
+                        bottomBar = {
+                            NavigationBar(containerColor = SurfaceCard) {
+                                NavTab.entries.forEach { tab ->
+                                    NavigationBarItem(
+                                        selected = currentTab == tab,
+                                        onClick = { currentTab = tab },
+                                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                        label = { Text(tab.label, maxLines = 1) },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = AccentCyan,
+                                            selectedTextColor = AccentCyan,
+                                            indicatorColor = AccentCyan.copy(alpha = 0.14f),
+                                            unselectedIconColor = TextSecondary,
+                                            unselectedTextColor = TextSecondary
+                                        )
                                     )
-                                )
+                                }
                             }
                         }
-                    }
-                ) { padding ->
-                    Box(modifier = Modifier.padding(padding)) {
-                        when (currentTab) {
-                            NavTab.FILES -> FilesScreen(
-                                onOpenAccessTab = { currentTab = NavTab.ACCESS },
-                                onOpenTvTab = { currentTab = NavTab.TV },
-                                onOpenAppsManager = {
-                                    toolsInitialTab = 1
-                                    currentTab = NavTab.TOOLS
-                                },
-                                externalPathToOpen = pendingFolderJump,
-                                onExternalPathConsumed = { pendingFolderJump = null }
-                            )
-                            NavTab.TV -> TvShareScreen()
-                            NavTab.RECOVERY -> RecoveryScreen()
-                            NavTab.TOOLS -> ToolsScreen(
-                                initialTab = toolsInitialTab,
-                                onJumpToFolder = { folder ->
-                                    pendingFolderJump = folder
-                                    currentTab = NavTab.FILES
-                                }
-                            )
-                            NavTab.ACCESS -> AccessScreen()
+                    ) { padding ->
+                        Box(modifier = Modifier.padding(padding)) {
+                            when (currentTab) {
+                                NavTab.FILES -> FilesScreen(
+                                    onOpenAccessTab = { currentTab = NavTab.ACCESS },
+                                    onOpenTvTab = { currentTab = NavTab.TV },
+                                    onOpenAppsManager = {
+                                        toolsInitialTab = 1
+                                        currentTab = NavTab.TOOLS
+                                    },
+                                    externalPathToOpen = pendingFolderJump,
+                                    onExternalPathConsumed = { pendingFolderJump = null }
+                                )
+                                NavTab.TV -> TvShareScreen()
+                                NavTab.RECOVERY -> RecoveryScreen()
+                                NavTab.TOOLS -> ToolsScreen(
+                                    initialTab = toolsInitialTab,
+                                    onJumpToFolder = { folder ->
+                                        pendingFolderJump = folder
+                                        currentTab = NavTab.FILES
+                                    }
+                                )
+                                NavTab.ACCESS -> AccessScreen()
+                            }
                         }
                     }
                 }
@@ -113,13 +139,13 @@ class MainActivity : ComponentActivity() {
                         AudioPlayerDialog(
                             urlOverride = req.url,
                             titleOverride = "${req.title} (from ${req.sender})",
-                            onDismiss = { OmniVaultApp.instance.consumeRemotePlay() }
+                            onDismiss = { app.consumeRemotePlay() }
                         )
                     } else {
                         VideoPlayerDialog(
                             urlOverride = req.url,
                             titleOverride = "${req.title} (from ${req.sender})",
-                            onDismiss = { OmniVaultApp.instance.consumeRemotePlay() }
+                            onDismiss = { app.consumeRemotePlay() }
                         )
                     }
                 }

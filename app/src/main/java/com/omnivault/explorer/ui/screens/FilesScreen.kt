@@ -124,6 +124,12 @@ fun FilesScreen(
     var confirmDeleteEntries by remember { mutableStateOf<List<FileEntry>?>(null) }
     var showBookmarks by remember { mutableStateOf(false) }
     var showHelpGuide by remember { mutableStateOf(false) }
+    var showDualPane by remember { mutableStateOf(false) }
+    var showNetworkShares by remember { mutableStateOf(false) }
+    var shareUploadTarget by remember { mutableStateOf<File?>(null) }
+    var dropFilesTarget by remember { mutableStateOf<List<File>?>(null) }
+    var pdfViewTarget by remember { mutableStateOf<File?>(null) }
+    var zipBrowseTarget by remember { mutableStateOf<File?>(null) }
     var encryptTarget by remember { mutableStateOf<File?>(null) }
     var encryptPassword by remember { mutableStateOf("") }
     var encryptDeleteOrig by remember { mutableStateOf(false) }
@@ -293,10 +299,19 @@ fun FilesScreen(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { showHelpGuide = true }, modifier = Modifier.size(34.dp)) {
-                                Icon(Icons.AutoMirrored.Filled.HelpOutline, "Help Guide", tint = AccentCyan, modifier = Modifier.size(20.dp))
+                            IconButton(onClick = { showDualPane = true }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Default.ViewColumn, "Dual-Pane Split View", tint = AccentCyan, modifier = Modifier.size(19.dp))
                             }
-                            IconButton(onClick = { showBookmarks = true }, modifier = Modifier.size(34.dp)) {
+                            IconButton(onClick = { showNetworkShares = true }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Default.Lan, "SMB / FTP / SFTP Shares", tint = AccentGreen, modifier = Modifier.size(19.dp))
+                            }
+                            IconButton(onClick = { dropFilesTarget = emptyList() }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Default.SwapHoriz, "OmniDrop LAN Transfer", tint = AccentAmber, modifier = Modifier.size(19.dp))
+                            }
+                            IconButton(onClick = { showHelpGuide = true }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.AutoMirrored.Filled.HelpOutline, "Help Guide", tint = AccentCyan, modifier = Modifier.size(19.dp))
+                            }
+                            IconButton(onClick = { showBookmarks = true }, modifier = Modifier.size(32.dp)) {
                                 Icon(
                                     if (isCurrentBookmarked) Icons.Default.Star else Icons.Default.Bookmarks,
                                     "Bookmarks",
@@ -983,6 +998,29 @@ fun FilesScreen(
                             actionEntry = null
                             stageEntryForLocalAction(entry) { checksumTarget = entry to it }
                         }
+                        if (FileUtils.isPdf(entry.name)) {
+                            ActionRow(Icons.Default.PictureAsPdf, "Open in Built-in PDF Viewer", tint = AccentRose) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { pdfViewTarget = it }
+                            }
+                        }
+                        if (entry.name.endsWith(".zip", ignoreCase = true)) {
+                            ActionRow(Icons.Default.FolderZip, "Browse ZIP Contents (No Extract)", tint = AccentAmber) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { zipBrowseTarget = it }
+                            }
+                        }
+                        ActionRow(Icons.Default.SwapHoriz, "Send via OmniDrop (All LAN Devices)", tint = AccentCyan) {
+                            actionEntry = null
+                            stageEntryForLocalAction(entry) { dropFilesTarget = listOf(it) }
+                        }
+                        ActionRow(Icons.Default.Lan, "Upload to SMB / FTP / SFTP Share", tint = AccentGreen) {
+                            actionEntry = null
+                            stageEntryForLocalAction(entry) {
+                                shareUploadTarget = it
+                                showNetworkShares = true
+                            }
+                        }
                         ActionRow(Icons.Default.Lock, "Encrypt (AES-256 Vault)", tint = AccentViolet) {
                             actionEntry = null
                             stageEntryForLocalAction(entry) { encryptPassword = ""; encryptDeleteOrig = false; encryptTarget = it }
@@ -1139,6 +1177,39 @@ fun FilesScreen(
 
     if (showHelpGuide) {
         FileManagerHelpDialog { showHelpGuide = false }
+    }
+    if (showDualPane) {
+        DualPaneBrowserDialog(
+            initialLeftPath = currentPath,
+            onDone = { refreshTick++ },
+            onDismiss = { showDualPane = false }
+        )
+    }
+    if (showNetworkShares) {
+        NetworkShareBrowserDialog(
+            uploadLocalFile = shareUploadTarget,
+            onDismiss = {
+                showNetworkShares = false
+                shareUploadTarget = null
+            }
+        )
+    }
+    dropFilesTarget?.let { files ->
+        LanDropDialog(
+            filesToSend = files,
+            onOpenInboxFolder = { navigateTo(it) },
+            onDismiss = { dropFilesTarget = null }
+        )
+    }
+    pdfViewTarget?.let { pdf ->
+        PdfViewerDialog(file = pdf, onDismiss = { pdfViewTarget = null })
+    }
+    zipBrowseTarget?.let { zip ->
+        ZipBrowserDialog(
+            zipFile = zip,
+            onExtracted = { refreshTick++ },
+            onDismiss = { zipBrowseTarget = null }
+        )
     }
     qrShareText?.let { txt ->
         QrGeneratorDialog(initialContent = txt, title = "Stream / Share QR Code") { qrShareText = null }

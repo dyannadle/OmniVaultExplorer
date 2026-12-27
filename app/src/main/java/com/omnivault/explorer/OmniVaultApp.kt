@@ -1,13 +1,16 @@
 package com.omnivault.explorer
 
 import android.app.Application
+import com.omnivault.explorer.core.AppSettingsStore
 import com.omnivault.explorer.core.BookmarksStore
 import com.omnivault.explorer.core.RecoveryManager
 import com.omnivault.explorer.core.RemotePlayRequest
 import com.omnivault.explorer.core.StorageRepository
 import com.omnivault.explorer.network.NetworkDiscoveryManager
+import com.omnivault.explorer.network.clients.NetworkSharesStore
 import com.omnivault.explorer.server.LinkBridgeStore
 import com.omnivault.explorer.shizuku.ShizukuBridge
+import com.omnivault.explorer.tools.FolderSyncStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +35,12 @@ class OmniVaultApp : Application() {
         private set
     lateinit var networkDiscovery: NetworkDiscoveryManager
         private set
+    lateinit var settingsStore: AppSettingsStore
+        private set
+    lateinit var networkSharesStore: NetworkSharesStore
+        private set
+    lateinit var folderSyncStore: FolderSyncStore
+        private set
 
     private val _incomingRemotePlay = MutableStateFlow<RemotePlayRequest?>(null)
     val incomingRemotePlay: StateFlow<RemotePlayRequest?> = _incomingRemotePlay.asStateFlow()
@@ -40,6 +49,9 @@ class OmniVaultApp : Application() {
         super.onCreate()
         instance = this
         installCrashLogger()
+        settingsStore = AppSettingsStore(this)
+        networkSharesStore = NetworkSharesStore(this)
+        folderSyncStore = FolderSyncStore(this)
         shizukuBridge = ShizukuBridge(this)
         shizukuBridge.register()
         storageRepository = StorageRepository(this, shizukuBridge)

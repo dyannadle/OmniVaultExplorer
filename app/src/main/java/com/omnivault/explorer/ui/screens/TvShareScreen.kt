@@ -109,6 +109,46 @@ fun TvShareScreen() {
             }
         }
 
+        // v3.4 Quick Hub: Wi-Fi Join QR, OmniDrop Transfer, Network Shares
+        item {
+            var showWifiQr by remember { mutableStateOf(false) }
+            var showLanDrop by remember { mutableStateOf(false) }
+            var showShares by remember { mutableStateOf(false) }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                    onClick = { showLanDrop = true }
+                ) {
+                    Icon(Icons.Default.SwapHoriz, null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("OmniDrop", fontSize = 11.sp, maxLines = 1)
+                }
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                    onClick = { showWifiQr = true }
+                ) {
+                    Icon(Icons.Default.QrCode2, null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Wi-Fi QR", fontSize = 11.sp, maxLines = 1)
+                }
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                    onClick = { showShares = true }
+                ) {
+                    Icon(Icons.Default.Lan, null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("SMB/FTP", fontSize = 11.sp, maxLines = 1)
+                }
+            }
+            if (showWifiQr) com.omnivault.explorer.ui.components.WifiQrDialog { showWifiQr = false }
+            if (showLanDrop) com.omnivault.explorer.ui.components.LanDropDialog { showLanDrop = false }
+            if (showShares) com.omnivault.explorer.ui.components.NetworkShareBrowserDialog { showShares = false }
+        }
+
         // Step-by-step instructions card
         item {
             com.omnivault.explorer.ui.components.CollapsibleGuideCard(
