@@ -146,12 +146,78 @@ fun NetworkShareBrowserDialog(
                 }
 
                 if (activeShare == null) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = AccentAmber.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, AccentAmber.copy(alpha = 0.55f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("What is SMB / FTP / SFTP? (Read First)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = AccentAmber)
+                            Text(
+                                "This connects to a Windows PC shared folder, Router USB pen drive, or NAS drive — NOT a normal Android TV! To send APKs or videos to your Mi TV, use OmniDrop or LocalSend instead.",
+                                fontSize = 11.sp,
+                                color = TextPrimary
+                            )
+                            var openDrop by remember { mutableStateOf(false) }
+                            var scanningShares by remember { mutableStateOf(false) }
+                            var foundHosts by remember { mutableStateOf<List<com.omnivault.explorer.network.DiscoveredServiceHost>>(emptyList()) }
+                            val localIp = remember { FileUtils.getLocalIpAddresses().firstOrNull() ?: "127.0.0.1" }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Button(
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    onClick = { openDrop = true }
+                                ) { Text("Open OmniDrop (For TV)", fontSize = 10.sp) }
+                                OutlinedButton(
+                                    enabled = !scanningShares,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    onClick = {
+                                        scanningShares = true
+                                        scope.launch {
+                                            foundHosts = com.omnivault.explorer.network.LanPowerTools.scanLanForServices(localIp)
+                                                .filter { h -> h.openPorts.any { it in listOf(445, 21, 2121, 22, 8022) } }
+                                            scanningShares = false
+                                            if (foundHosts.isEmpty()) {
+                                                Toast.makeText(context, "No PC/Router SMB, FTP, or SFTP servers found on Wi-Fi", Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    }
+                                ) { Text(if (scanningShares) "Scanning..." else "Scan Wi-Fi", fontSize = 10.sp) }
+                            }
+                            if (foundHosts.isNotEmpty()) {
+                                Text("Detected Shares (tap to autofill):", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = AccentGreen)
+                                foundHosts.forEach { h ->
+                                    TextButton(
+                                        contentPadding = PaddingValues(0.dp),
+                                        onClick = {
+                                            formHost = h.ip
+                                            when {
+                                                445 in h.openPorts -> { formProtocol = ShareProtocol.SMB; formPort = "445" }
+                                                21 in h.openPorts -> { formProtocol = ShareProtocol.FTP; formPort = "21" }
+                                                2121 in h.openPorts -> { formProtocol = ShareProtocol.FTP; formPort = "2121" }
+                                                8022 in h.openPorts -> { formProtocol = ShareProtocol.SFTP; formPort = "8022" }
+                                                else -> { formProtocol = ShareProtocol.SFTP; formPort = "22" }
+                                            }
+                                            formName = "Host ${h.ip}"
+                                            showAddForm = true
+                                        }
+                                    ) {
+                                        Text("• ${h.ip} (${h.services.joinToString(", ")})", fontSize = 11.sp, color = AccentCyan)
+                                    }
+                                }
+                            }
+                            if (openDrop) {
+                                LanDropDialog(onDismiss = { openDrop = false })
+                            }
+                        }
+                    }
                     CollapsibleGuideCard(
-                        title = "How to Connect PC / Router / NAS",
+                        title = "Step-by-Step Examples (PC, Router, Phone FTP, Termux)",
                         bullets = listOf(
-                            "Windows PC (SMB Port 445)" to "Right-click folder → Properties → Sharing → Share. Enter PC's LAN IP (ipconfig), Share Name (e.g. Users or Movies), and Windows username/password.",
-                            "Router USB Drive (SMB / FTP)" to "Plug a pen drive into your router USB port, enable SMB/FTP in router admin (192.168.0.1), and connect with port 445 (SMB) or 21 (FTP).",
-                            "Linux / Mac / Termux (SFTP Port 22)" to "Enable SSH/sshd, select SFTP, enter IP, port 22 (or 8022 for Termux), username & password."
+                            "Windows PC (SMB 445)" to "On PC: Right-click folder → Properties → Sharing → Share. Here select SMB, enter PC IP (run ipconfig on PC), Port 445, Share Name (e.g. Movies or Users), and Windows login.",
+                            "Router USB Drive (SMB 445 / FTP 21)" to "Plug a pen drive into your router USB port and enable SMB or FTP inside http://192.168.0.1.",
+                            "Another Phone running OmniVault (FTP 2121)" to "On the other phone go to Tools → Network Hub → turn ON 'Built-in Phone FTP Server'. Connect here with FTP, that phone's IP, Port 2121, Anonymous checked!",
+                            "Termux / Linux / Mac (SFTP 22 or 8022)" to "Select SFTP, IP, Port 22 (8022 for Termux), username & password."
                         ),
                         initiallyExpanded = false
                     )

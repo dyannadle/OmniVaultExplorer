@@ -154,6 +154,35 @@ object LanDropManager {
         }
     }
 
+    suspend fun sendFilesViaLocalSend(files: List<File>, peer: LocalSendPeerInfo) = withContext(Dispatchers.IO) {
+        for (file in files) {
+            if (!file.exists() || !file.isFile) continue
+            val task = DropTransferTask(
+                fileName = file.name,
+                targetLabel = "${peer.alias} (LocalSend)",
+                targetIp = peer.ip,
+                targetPort = peer.port,
+                totalBytes = file.length(),
+                status = "Preparing LocalSend transfer...",
+                sourcePath = file.absolutePath
+            )
+            _transfers.value = listOf(task) + _transfers.value
+            val res = LocalSendClient.sendFile(peer, file) { sent, msg ->
+                updateTask(task.id) { it.copy(sentBytes = sent, status = msg) }
+            }
+            res.onSuccess {
+                updateTask(task.id) { it.copy(sentBytes = file.length(), status = "Delivered via LocalSend!", done = true) }
+            }.onFailure { err ->
+                updateTask(task.id) {
+                    it.copy(
+                        status = "LocalSend failed: ${err.message ?: "Error"} — try 'Host TV Link (/d)'.",
+                        failed = true
+                    )
+                }
+            }
+        }
+    }
+
     private fun sendSingle(taskId: String, file: File, ip: String, port: Int, targetLabel: String) {
         var conn: HttpURLConnection? = null
         try {

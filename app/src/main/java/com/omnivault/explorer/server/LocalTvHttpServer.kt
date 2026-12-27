@@ -206,7 +206,9 @@ class LocalTvHttpServer(
 
             val authorized = pathPart == "/api/cast-stage" ||
                 pathPart == "/d" ||
+                pathPart == "/d/" ||
                 pathPart == "/d/file" ||
+                pathPart == "/api/drop/receive" ||
                 pathPart == "/api/speedtest" ||
                 isAuthorized(headers, queryParams)
             if (!authorized) {
@@ -219,27 +221,35 @@ class LocalTvHttpServer(
             }
 
             when {
-                pathPart == "/d" && method == "GET" -> {
+                (pathPart == "/d" || pathPart == "/d/") && method == "GET" -> {
                     reportActivity("TV/Browser opened Drop Shelf /d ($remoteIp)", force = true)
                     val staged = com.omnivault.explorer.network.LanDropManager.stagedDownloads.value
                     val itemsHtml = if (staged.isEmpty()) {
-                        "<p style='color:#94a3b8;font-size:18px'>No files staged right now. On your phone, open OmniVault → OmniDrop → tap <b>Host TV Link (/d)</b>.</p>"
+                        "<p style='color:#94a3b8;font-size:17px'>No files staged right now. On your phone, open OmniVault → tap any file → <b>Send via OmniDrop</b> → <b>Host TV Link (/d)</b>.</p>"
                     } else {
                         staged.joinToString("\n") { s ->
                             val safe = s.file.name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                             val sz = FileUtils.formatBytes(s.file.length())
-                            "<a class='btn' href='/d/file?id=${s.id}'>⬇ $safe <span class='sz'>$sz</span></a>"
+                            "<a class='btn' href='/d/file?id=${s.id}' download><span>⬇ $safe</span><span class='sz'>$sz</span></a>"
                         }
                     }
-                    val html = """<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>OmniDrop Download</title>
-<style>body{font-family:system-ui,sans-serif;background:#070d1a;color:#f1f5f9;padding:28px;max-width:760px;margin:0 auto}
-h1{color:#38bdf8;margin:0 0 8px}p.sub{color:#94a3b8;margin:0 0 22px}
-.btn{display:flex;justify-content:space-between;align-items:center;background:#111c33;border:2px solid #38bdf8;border-radius:14px;padding:18px 20px;margin:12px 0;color:#fff;text-decoration:none;font-size:20px;font-weight:700}
-.btn:focus,.btn:hover{background:#0ea5e9;color:#051324}.sz{font-size:15px;opacity:.85;margin-left:12px;white-space:nowrap}
-.foot{margin-top:26px;font-size:14px;color:#64748b}a.home{color:#38bdf8}</style></head>
-<body><h1>⚡ OmniDrop Quick Download</h1><p class='sub'>From <b>$deviceLabel</b> — select a file with your remote / mouse to download:</p>
+                    val html = """<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>OmniDrop Transfer</title>
+<style>body{font-family:system-ui,sans-serif;background:#070d1a;color:#f1f5f9;padding:24px;max-width:780px;margin:0 auto}
+h1{color:#38bdf8;margin:0 0 6px}p.sub{color:#94a3b8;margin:0 0 18px;font-size:15px}
+.btn{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#111c33;border:2px solid #38bdf8;border-radius:14px;padding:16px 18px;margin:10px 0;color:#fff;text-decoration:none;font-size:18px;font-weight:700;word-break:break-word}
+.btn:focus,.btn:hover{background:#0ea5e9;color:#051324}.sz{font-size:14px;opacity:.9;white-space:nowrap}
+.card{background:#111c33;border:1px solid #243658;border-radius:14px;padding:16px;margin-top:20px}
+.upbtn{background:#34d399;color:#052018;border:none;border-radius:10px;padding:10px 18px;font-weight:700;font-size:15px;cursor:pointer}
+.foot{margin-top:22px;font-size:14px;color:#64748b}a.home{color:#38bdf8}</style></head>
+<body><h1>⚡ OmniDrop Quick Transfer</h1><p class='sub'>From <b>$deviceLabel</b> — tap any file below with your TV remote or browser to download directly:</p>
 $itemsHtml
-<p class='foot'>Want to browse all folders? <a class='home' href='/'>Open Full TV File Explorer</a></p></body></html>"""
+<div class='card'><h3 style='margin:0 0 8px;color:#34d399'>Send a File Back to Phone</h3>
+<input id='f' type='file' style='color:#f1f5f9;margin-bottom:10px;max-width:100%'><br>
+<button class='upbtn' onclick='up()'>Upload to Phone</button>
+<p id='st' style='font-size:13px;color:#94a3b8;margin:8px 0 0'></p></div>
+<p class='foot'><a class='home' href='/'>Open Full TV File Explorer</a> • <a class='home' href='/d'>Refresh</a></p>
+<script>async function up(){const f=document.getElementById('f').files[0];const st=document.getElementById('st');if(!f){st.textContent='Pick a file first';return;}st.textContent='Uploading '+f.name+'...';const r=await fetch('/api/drop/receive',{method:'POST',headers:{'X-Filename':encodeURIComponent(f.name),'X-Sender':'TV-Browser'},body:f});st.textContent=r.ok?'✓ Sent to phone Download/OmniVault_Drop/':'Failed: HTTP '+r.status;}</script>
+</body></html>"""
                     sendHtml(output, 200, html)
                 }
 

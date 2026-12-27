@@ -1,6 +1,5 @@
 package com.omnivault.explorer.ui.components
 
-import android.os.Environment
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -32,6 +31,9 @@ import com.omnivault.explorer.OmniVaultApp
 import com.omnivault.explorer.core.FileUtils
 import com.omnivault.explorer.core.NetworkDeviceType
 import com.omnivault.explorer.network.LanDropManager
+import com.omnivault.explorer.network.LanPowerTools
+import com.omnivault.explorer.network.LocalSendClient
+import com.omnivault.explorer.network.LocalSendPeerInfo
 import com.omnivault.explorer.server.TvServerService
 import com.omnivault.explorer.ui.theme.*
 import kotlinx.coroutines.launch
@@ -57,42 +59,61 @@ fun LanDropDialog(
     val candidateDevices = remember(devices) {
         devices.filter { it.type != NetworkDeviceType.ROUTER }
     }
+    val localSendPeers = remember { mutableStateMapOf<String, LocalSendPeerInfo>() }
     val selectedIps = remember { mutableStateListOf<String>() }
     var manualIp by remember { mutableStateOf("") }
     var tabIndex by remember { mutableStateOf(if (filesToSend.isNotEmpty()) 0 else 1) }
+    var serverSelfTest by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var startingServer by remember { mutableStateOf(false) }
 
-    val shortDropUrl = remember(tvState.isRunning, tvState.url) {
-        if (tvState.isRunning && tvState.url.isNotBlank()) "${tvState.url.trimEnd('/')}/d" else ""
+    val netStatus = remember { FileUtils.getNetworkStatus(context) }
+    val liveIp = netStatus.primaryIp ?: tvState.ipAddresses.firstOrNull() ?: "127.0.0.1"
+    val shortDropUrl = remember(tvState.isRunning, tvState.port, liveIp) {
+        if (tvState.isRunning) "http://$liveIp:${tvState.port}/d" else ""
     }
     val qrBitmap = remember(shortDropUrl) {
         if (shortDropUrl.isNotBlank()) FileUtils.generateQrBitmap(shortDropUrl, 340) else null
     }
-    val serverQrBitmap = remember(tvState.isRunning, tvState.url) {
-        if (tvState.isRunning && tvState.url.isNotBlank()) FileUtils.generateQrBitmap(tvState.url, 260) else null
-    }
 
     val hostAsTvLink: (List<File>) -> Unit = { files ->
-        if (files.isNotEmpty()) LanDropManager.stageForTvDownload(files)
-        if (!tvState.isRunning) {
-            TvServerService.start(
-                context, 8080, false, "", true,
-                Environment.getExternalStorageDirectory().absolutePath
-            )
+        scope.launch {
+            startingServer = true
+            if (files.isNotEmpty()) LanDropManager.stageForTvDownload(files)
+            val ok = TvServerService.startAndWait(context, 8080)
+            tabIndex = 1
+            if (ok) {
+                serverSelfTest = LanPowerTools.selfTestLocalServer(liveIp, 8080)
+                Toast.makeText(context, "Ready! Open http://$liveIp:8080/d on TV browser", Toast.LENGTH_LONG).show()
+            } else {
+                serverSelfTest = false to (TvServerService.state.value.error ?: "Could not start HTTP server on port 8080")
+            }
+            startingServer = false
         }
-        tabIndex = 1
-        Toast.makeText(context, "Ready! Open the /d link on your TV browser", Toast.LENGTH_LONG).show()
     }
 
+    // Automatically discover devices + check if any device (like Mi TV!) is running LocalSend (port 53317)
     LaunchedEffect(Unit) {
         if (devices.isEmpty()) discovery.startScan()
+        if (tvState.isRunning) {
+            TvServerService.refreshActiveUrl(context)
+            serverSelfTest = LanPowerTools.selfTestLocalServer(liveIp, tvState.port)
+        }
+    }
+    LaunchedEffect(candidateDevices) {
+        candidateDevices.forEach { dev ->
+            if (!localSendPeers.containsKey(dev.ip)) {
+                launch {
+                    LocalSendClient.probePeer(dev.ip)?.let { peer ->
+                        localSendPeers[dev.ip] = peer
+                    }
+                }
+            }
+        }
     }
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Box(
             modifier = Modifier
@@ -112,16 +133,14 @@ fun LanDropDialog(
                     modifier = Modifier.fillMaxSize().padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Header
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.SwapHoriz, null, tint = AccentCyan, modifier = Modifier.size(24.dp))
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("OmniDrop LAN Transfer", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary)
+                            Text("OmniDrop + LocalSend Transfer", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary)
                             Text(
-                                if (filesToSend.isNotEmpty()) "${filesToSend.size} file(s) ready to beam or share via TV link"
-                                else "Send & receive files across Wi-Fi / Hotspot",
-                                fontSize = 11.sp,
+                                "Phone IP: $liveIp • Direct Send, LocalSend (53317), or TV Link (/d)",
+                                fontSize = 10.sp,
                                 color = TextSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -130,20 +149,19 @@ fun LanDropDialog(
                         IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Close", tint = TextSecondary) }
                     }
 
-                    // Collapsible instructions explaining BOTH modes clearly
                     CollapsibleGuideCard(
-                        title = "How OmniDrop Works (Read This for Mi TV!)",
+                        title = "3 Ways to Send Files to Your Mi TV (Guaranteed)",
                         bullets = listOf(
-                            "Method A — Direct Send (Green 'OmniVault Ready')" to "Works instantaneously between two phones/TVs that BOTH have OmniVault running with TV Server turned ON (port 8080).",
-                            "Method B — TV / iPhone / PC WITHOUT OmniVault" to "A normal Android TV (like MiTV-AXSO0) doesn't listen on port 8080 until OmniVault is installed. Tap 'Host TV Link (/d)' to generate a short download link + QR you open in the TV browser!",
-                            "First time installing OmniVault on Mi TV?" to "Pick OmniVaultExplorer.apk → tap 'Host TV Link (/d)' → open http://<phone-ip>:8080/d in your TV browser (or Downloader app) to download & install it once."
+                            "1. LocalSend (Port 53317 — Zero typing!)" to "If you open LocalSend on your Mi TV, OmniVault automatically detects it and beams APKs/videos straight into LocalSend!",
+                            "2. Direct OmniDrop (Port 8080)" to "Works instantaneously between devices that BOTH run OmniVault TV Server.",
+                            "3. TV Browser Link (/d) — No app needed!" to "Tap 'Host TV Link (/d)' below. Wait for the green '✓ Server LIVE' badge, then open http://$liveIp:8080/d in your TV browser (or TV Bro / Downloader). You can also upload files BACK from TV to phone on the exact same page!"
                         ),
                         initiallyExpanded = false
                     )
 
                     TabRow(selectedTabIndex = tabIndex, containerColor = BgDeep) {
                         Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text("Send", fontSize = 12.sp) })
-                        Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text("TV Link / Web", fontSize = 11.sp, maxLines = 1) })
+                        Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text("TV Link /d", fontSize = 11.sp, maxLines = 1) })
                         Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }, text = { Text("Transfers (${transfers.size})", fontSize = 11.sp, maxLines = 1) })
                     }
 
@@ -166,65 +184,72 @@ fun LanDropDialog(
                                 OutlinedTextField(
                                     value = manualIp,
                                     onValueChange = { manualIp = it },
-                                    placeholder = { Text("Receiver IP (e.g. 192.168.0.6)", fontSize = 11.sp) },
+                                    placeholder = { Text("IP (e.g. 192.168.0.6)", fontSize = 11.sp) },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f)
                                 )
-                                OutlinedButton(onClick = { discovery.startScan() }, enabled = !isScanning) {
+                                OutlinedButton(onClick = {
+                                    localSendPeers.clear()
+                                    discovery.startScan()
+                                }, enabled = !isScanning) {
                                     Text(if (isScanning) "..." else "Scan", fontSize = 11.sp)
-                                }
-                            }
-
-                            if (candidateDevices.isNotEmpty()) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("Devices on Same Network (${candidateDevices.size})", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                                    TextButton(onClick = {
-                                        if (selectedIps.size == candidateDevices.size) selectedIps.clear()
-                                        else {
-                                            selectedIps.clear()
-                                            selectedIps.addAll(candidateDevices.map { it.ip })
-                                        }
-                                    }) {
-                                        Text(if (selectedIps.size == candidateDevices.size) "Clear" else "Select All", fontSize = 11.sp)
-                                    }
                                 }
                             }
 
                             LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 items(candidateDevices, key = { it.ip }) { dev ->
                                     val checked = selectedIps.contains(dev.ip)
-                                    val ready = dev.omniVaultUrl != null
+                                    val omniReady = dev.omniVaultUrl != null
+                                    val lsPeer = localSendPeers[dev.ip]
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
                                         color = if (checked) AccentCyan.copy(alpha = 0.14f) else BgDeep,
-                                        border = BorderStroke(1.dp, if (checked) AccentCyan else if (ready) AccentGreen.copy(alpha = 0.45f) else BorderSubtle),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            when {
+                                                lsPeer != null -> AccentGreen
+                                                omniReady -> AccentGreen.copy(alpha = 0.6f)
+                                                checked -> AccentCyan
+                                                else -> BorderSubtle
+                                            }
+                                        ),
                                         modifier = Modifier.fillMaxWidth().clickable {
                                             if (checked) selectedIps.remove(dev.ip) else selectedIps.add(dev.ip)
                                         }
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Checkbox(checked = checked, onCheckedChange = {
-                                                if (it && !selectedIps.contains(dev.ip)) selectedIps.add(dev.ip)
-                                                if (!it) selectedIps.remove(dev.ip)
-                                            })
-                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                Text(dev.name, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text("${dev.ip} • ${dev.type.label}", fontSize = 10.sp, color = TextSecondary)
-                                                Text(
-                                                    if (ready) "✓ OmniVault Ready (Direct Send works)"
-                                                    else "⚠ No OmniVault receiver on port 8080 — use 'Host TV Link (/d)' below",
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = if (ready) AccentGreen else AccentAmber
-                                                )
+                                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Checkbox(checked = checked, onCheckedChange = {
+                                                    if (it && !selectedIps.contains(dev.ip)) selectedIps.add(dev.ip)
+                                                    if (!it) selectedIps.remove(dev.ip)
+                                                })
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(dev.name, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text("${dev.ip} • ${dev.type.label}", fontSize = 10.sp, color = TextSecondary)
+                                                    Text(
+                                                        when {
+                                                            lsPeer != null -> "⚡ LocalSend Detected (${lsPeer.alias}) — Direct Send Ready!"
+                                                            omniReady -> "✓ OmniVault Ready (Direct Send works)"
+                                                            else -> "No receiver on 8080/53317 yet — open LocalSend on TV OR use Host TV Link (/d)"
+                                                        },
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (lsPeer != null || omniReady) AccentGreen else AccentAmber
+                                                    )
+                                                }
+                                            }
+                                            if (lsPeer != null && filesToSend.isNotEmpty()) {
+                                                Button(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    onClick = {
+                                                        scope.launch {
+                                                            tabIndex = 2
+                                                            LanDropManager.sendFilesViaLocalSend(filesToSend, lsPeer)
+                                                        }
+                                                    }
+                                                ) {
+                                                    Text("Send Directly via LocalSend → ${lsPeer.alias}", fontSize = 11.sp)
+                                                }
                                             }
                                         }
                                     }
@@ -232,7 +257,7 @@ fun LanDropDialog(
                                 if (candidateDevices.isEmpty()) {
                                     item {
                                         Text(
-                                            "No peer devices found yet. Tap Scan, enter an IP above, or tap 'Host TV Link (/d)' below so ANY TV/phone browser can download right from this phone.",
+                                            "No devices discovered yet. Tap Scan, enter your TV IP above (e.g. 192.168.0.6), or tap 'Host TV Link (/d)' below.",
                                             fontSize = 11.sp,
                                             color = TextSecondary,
                                             modifier = Modifier.padding(12.dp)
@@ -241,38 +266,55 @@ fun LanDropDialog(
                                 }
                             }
 
-                            // Sticky safe bottom action buttons (always visible above gesture bar!)
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (filesToSend.isNotEmpty()) {
-                                    OutlinedButton(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        border = BorderStroke(1.dp, AccentGreen.copy(alpha = 0.7f)),
+                                    Button(
+                                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                                        enabled = !startingServer,
+                                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color(0xFF052018)),
                                         onClick = { hostAsTvLink(filesToSend) }
                                     ) {
-                                        Icon(Icons.Default.QrCode2, null, tint = AccentGreen, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Default.QrCode2, null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Host TV Link (/d) — Best for Mi TV / Browser", fontSize = 12.sp, color = AccentGreen)
+                                        Text(if (startingServer) "Starting Server..." else "Host TV Link (/d) — Works on Every TV!", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
-                                Button(
-                                    enabled = filesToSend.isNotEmpty() && (selectedIps.isNotEmpty() || manualIp.isNotBlank()),
-                                    modifier = Modifier.fillMaxWidth().height(46.dp),
-                                    onClick = {
-                                        val targets = candidateDevices.filter { selectedIps.contains(it.ip) }
-                                        val ipText = manualIp.trim()
-                                        scope.launch {
-                                            tabIndex = 2
-                                            if (targets.isNotEmpty()) LanDropManager.sendFilesToDevices(filesToSend, targets)
-                                            if (ipText.isNotEmpty() && targets.none { it.ip == ipText }) {
-                                                LanDropManager.sendFilesToIp(filesToSend, ipText)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedButton(
+                                        enabled = filesToSend.isNotEmpty() && manualIp.isNotBlank(),
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            val ip = manualIp.trim()
+                                            scope.launch {
+                                                val peer = LocalSendClient.probePeer(ip)
+                                                if (peer != null) {
+                                                    tabIndex = 2
+                                                    LanDropManager.sendFilesViaLocalSend(filesToSend, peer)
+                                                } else {
+                                                    Toast.makeText(context, "LocalSend not open on $ip:53317. Open LocalSend on TV first!", Toast.LENGTH_LONG).show()
+                                                }
                                             }
                                         }
+                                    ) { Text("Try LocalSend", fontSize = 11.sp) }
+                                    OutlinedButton(
+                                        enabled = filesToSend.isNotEmpty() && (selectedIps.isNotEmpty() || manualIp.isNotBlank()),
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            val targets = candidateDevices.filter { selectedIps.contains(it.ip) }
+                                            val ipText = manualIp.trim()
+                                            scope.launch {
+                                                tabIndex = 2
+                                                if (targets.isNotEmpty()) LanDropManager.sendFilesToDevices(filesToSend, targets)
+                                                if (ipText.isNotEmpty() && targets.none { it.ip == ipText }) {
+                                                    LanDropManager.sendFilesToIp(filesToSend, ipText)
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Filled.Send, null, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("OmniDrop", fontSize = 11.sp)
                                     }
-                                ) {
-                                    Icon(Icons.AutoMirrored.Filled.Send, null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    val count = selectedIps.size + if (manualIp.isNotBlank() && !selectedIps.contains(manualIp.trim())) 1 else 0
-                                    Text("Direct Send to $count Device(s)")
                                 }
                             }
                         }
@@ -284,13 +326,19 @@ fun LanDropDialog(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                if (filesToSend.isNotEmpty() && stagedDownloads.none { s -> filesToSend.any { it.absolutePath == s.file.absolutePath } }) {
-                                    Button(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        onClick = { hostAsTvLink(filesToSend) }
+                                serverSelfTest?.let { (ok, msg) ->
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = (if (ok) AccentGreen else AccentRose).copy(alpha = 0.14f),
+                                        border = BorderStroke(1.dp, (if (ok) AccentGreen else AccentRose).copy(alpha = 0.6f)),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Icon(Icons.Default.CloudUpload, null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(6.dp))
+                                        Text(msg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (ok) AccentGreen else AccentRose, modifier = Modifier.padding(10.dp))
+                                    }
+                                }
+
+                                if (filesToSend.isNotEmpty() && stagedDownloads.none { s -> filesToSend.any { it.absolutePath == s.file.absolutePath } }) {
+                                    Button(modifier = Modifier.fillMaxWidth(), onClick = { hostAsTvLink(filesToSend) }) {
                                         Text("Stage ${filesToSend.size} Selected File(s) at /d")
                                     }
                                 }
@@ -308,14 +356,17 @@ fun LanDropDialog(
                                             verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Text("Open This Short Link on Your TV Browser:", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = AccentGreen)
-                                            Text(shortDropUrl, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = AccentCyan)
+                                            Text(shortDropUrl, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = AccentCyan)
                                             Box(modifier = Modifier.background(Color.White, RoundedCornerShape(10.dp)).padding(8.dp)) {
                                                 Image(bitmap = qrBitmap.asImageBitmap(), contentDescription = "Short Drop URL QR", modifier = Modifier.size(145.dp))
                                             }
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 OutlinedButton(onClick = { FileUtils.copyToClipboard(context, "OmniDrop Link", shortDropUrl) }) {
-                                                    Text("Copy /d Link", fontSize = 11.sp)
+                                                    Text("Copy Link", fontSize = 11.sp)
                                                 }
+                                                OutlinedButton(onClick = {
+                                                    scope.launch { serverSelfTest = LanPowerTools.selfTestLocalServer(liveIp, tvState.port) }
+                                                }) { Text("Re-Test", fontSize = 11.sp) }
                                                 OutlinedButton(onClick = { FileUtils.openUrlInBrowser(context, shortDropUrl) }) {
                                                     Text("Preview", fontSize = 11.sp)
                                                 }
@@ -323,11 +374,8 @@ fun LanDropDialog(
                                         }
                                     }
                                 } else {
-                                    Button(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        onClick = { hostAsTvLink(filesToSend) }
-                                    ) {
-                                        Text("Start Receiver & Host /d Link (Port 8080)")
+                                    Button(modifier = Modifier.fillMaxWidth(), onClick = { hostAsTvLink(filesToSend) }) {
+                                        Text(if (startingServer) "Starting..." else "Start Server & Host /d Link")
                                     }
                                 }
 
@@ -360,11 +408,7 @@ fun LanDropDialog(
                                 ) {
                                     Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Open Drop Inbox (Download/OmniVault_Drop)", fontSize = 11.sp)
-                                }
-
-                                if (tvState.isRunning && serverQrBitmap != null) {
-                                    Text("Full Browser Explorer: ${tvState.url}", fontSize = 10.sp, color = TextSecondary)
+                                    Text("Open Inbox (Download/OmniVault_Drop)", fontSize = 11.sp)
                                 }
 
                                 if (received.isNotEmpty()) {
@@ -404,22 +448,16 @@ fun LanDropDialog(
                                             LinearProgressIndicator(progress = { t.progress }, modifier = Modifier.fillMaxWidth(), color = if (t.failed) AccentRose else if (t.done) AccentGreen else AccentCyan)
                                             Text(t.status, fontSize = 10.sp, color = if (t.failed) AccentRose else if (t.done) AccentGreen else TextSecondary)
                                             Text("${FileUtils.formatBytes(t.sentBytes)} / ${FileUtils.formatBytes(t.totalBytes)}", fontSize = 10.sp, color = TextSecondary)
-                                            if (t.failed) {
+                                            if (t.failed && t.sourcePath != null) {
                                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    if (t.sourcePath != null) {
-                                                        Button(
-                                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                                            onClick = { hostAsTvLink(listOf(File(t.sourcePath))) }
-                                                        ) {
-                                                            Text("Host TV Link (/d)", fontSize = 10.sp)
-                                                        }
-                                                        OutlinedButton(
-                                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                                            onClick = { scope.launch { LanDropManager.retryTask(t) } }
-                                                        ) {
-                                                            Text("Retry Direct", fontSize = 10.sp)
-                                                        }
-                                                    }
+                                                    Button(
+                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                        onClick = { hostAsTvLink(listOf(File(t.sourcePath))) }
+                                                    ) { Text("Host TV Link (/d)", fontSize = 10.sp) }
+                                                    OutlinedButton(
+                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                        onClick = { scope.launch { LanDropManager.retryTask(t) } }
+                                                    ) { Text("Retry Direct", fontSize = 10.sp) }
                                                 }
                                             }
                                         }

@@ -235,8 +235,8 @@ fun FileManagerHelpDialog(onDismiss: () -> Unit) {
             "1. Shared Storage, Tabs & Smart Library" to "Grant 'All Files Access' in Access tab. Use '+' on the tab strip to open up to 6 folders. Use Smart Library chips (All Videos, All Photos, Large >100MB, All APKs) and toggle Global Search (All Storage).",
             "2. Android/data & Android/obb (No Root)" to "Enable Developer Options → Wireless Debugging, install & start Shizuku, then tap Authorize in Access tab. If an OEM ROM blocks delete inside Android/data, use 'Truncate to 0 B' to reclaim space.",
             "3. Play Video Directly on TV" to "Tap any video → 'Play on TV (Direct Cast)' for Google Cast V2 / DLNA TVs (like MiTV-AXSO0). Or start the phone TV Server, open http://<phone-ip>:8080 in the TV browser, and tap 'Push to TV Browser (Auto-Play)'.",
-            "4. OmniDrop & Sending APKs to Mi TV (/d)" to "Direct Send works between devices that BOTH run OmniVault TV Server on port 8080. If a TV does NOT have OmniVault installed yet, tap 'Host TV Link (/d)' → open http://<phone-ip>:8080/d on the TV browser to download & install the APK once!",
-            "5. SMB / FTP / SFTP (PC, Router & NAS)" to "Tap the LAN icon in Files (or TV Share → SMB/FTP). Windows PC: share folder and use port 445. Router USB drive: enable SMB (445) or FTP (21) in router admin. Linux/Termux: SFTP port 22 (or 8022).",
+            "4. Sending APKs & Files to Mi TV (3 Ways!)" to "A) LocalSend (port 53317): Open LocalSend on Mi TV and OmniVault detects & beams directly! B) Direct OmniDrop (port 8080): works between two OmniVault apps. C) TV Link (/d): Tap 'Host TV Link (/d)' → open http://<phone-ip>:8080/d in TV browser (works for download AND upload back to phone!).",
+            "5. SMB / FTP / SFTP (PC, Router & NAS — NOT TV)" to "Connects to a Windows PC shared folder (SMB 445), Router USB drive (445/21), another phone running OmniVault's FTP Server (2121), or Linux/Termux (SFTP 22/8022). Tap 'Scan Wi-Fi' inside to autofill detected shares.",
             "6. Wi-Fi / Hotspot Join QR & AP Isolation" to "TV Share → Wi-Fi QR generates a camera-scannable join QR for your Hotspot or Wi-Fi plus a Step-2 server QR. If router isolation blocks phone↔TV traffic, use Hotspot, Tailscale (100.x.x.x), or disable Wireless Isolation in router settings.",
             "7. Dual-Pane Split View" to "Tap the ViewColumn icon in Files header to open two independent folders side-by-side (or stacked on phones). Supports Android/data ↔ Movies copy/move in 1 tap.",
             "8. Built-in PDF Viewer & ZIP Browser" to "Tap any .pdf to read with zoom (1x–2.5x) & page slider. Tap any .zip to browse, search, preview text/code files inside, or extract a single file without extracting everything.",
@@ -244,7 +244,8 @@ fun FileManagerHelpDialog(onDismiss: () -> Unit) {
             "10. Root / System APK Uninstaller" to "Tools → Root/System APKs (or tap any .apk in Files for APK Inspector). Supports Shizuku (no root) & Root (su) uninstall, freeze, restore, backup, batch actions & CSV export.",
             "11. AES-256 Vault, Checksums & Recovery" to "Encrypt any file with AES-256-GCM (.ovault) from Files or decrypt in Tools → Vault. Use Recovery tab for Recycle Bin, MediaStore Trash & residual junk cleanup.",
             "12. Scheduled Backup / Sync, Themes & TV Mode" to "Tools → Sync & Theme: switch live between Slate Dark, AMOLED Black & Light Material You; enable Android TV Leanback 10-foot UI; create WorkManager backup jobs (1h/6h/12h/24h).",
-            "13. Utilities (Notes→PDF, Speed Test, Hash, Diff)" to "Tools → Utilities: persistent Scratchpad with A4 PDF export & Send-to-TV, real LAN Wi-Fi speed test (/api/speedtest), Base64/URL/MD5/SHA-1/SHA-256 tool, and line-by-line Text Diff checker."
+            "13. Utilities (Notes→PDF, Speed Test, Hash, Diff)" to "Tools → Utilities: persistent Scratchpad with A4 PDF export & Send-to-TV, real LAN Wi-Fi speed test (/api/speedtest), Base64/URL/MD5/SHA-1/SHA-256 tool, and line-by-line Text Diff checker.",
+            "14. Network Hub (FTP Server, WoL, Clipboard, Scanner)" to "Tools → Network Hub: turn your phone into an FTP server (ftp://<ip>:2121) for Kodi/VLC/X-Plore/Windows, scan your /24 Wi-Fi for open ports, wake PCs with Wake-on-LAN, and manage pinned Clipboard History."
         )
     }
     val filtered = remember(query) {
@@ -254,7 +255,7 @@ fun FileManagerHelpDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = SurfaceCard,
-        title = { Text("Complete OmniVault Guide (v3.5)", color = AccentCyan, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("Complete OmniVault Guide (v3.6)", color = AccentCyan, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(

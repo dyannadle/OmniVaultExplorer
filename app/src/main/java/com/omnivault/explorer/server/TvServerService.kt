@@ -376,6 +376,39 @@ class TvServerService : Service() {
 
         fun resolveStagedFile(token: String): File? = if (token.isBlank()) null else stagedFiles[token]
 
+        /** Ensures tvState.url stays fresh if the phone switched between Wi-Fi and Hotspot. */
+        fun refreshActiveUrl(context: Context): String {
+            val cur = _state.value
+            val net = FileUtils.getNetworkStatus(context)
+            val liveIp = net.primaryIp ?: cur.ipAddresses.firstOrNull() ?: "127.0.0.1"
+            val liveUrl = "http://$liveIp:${cur.port}"
+            if (cur.isRunning && cur.url != liveUrl) {
+                _state.value = cur.copy(url = liveUrl, ipAddresses = net.allIps, networkWarning = net.warning)
+            }
+            return liveUrl
+        }
+
+        /** Starts the HTTP server if needed and waits up to 2.5s until it is listening. */
+        suspend fun startAndWait(context: Context, port: Int = 8080): Boolean {
+            val cur = _state.value
+            if (!cur.isRunning) {
+                start(
+                    context = context,
+                    port = port,
+                    pinEnabled = false,
+                    pinCode = cur.pinCode.ifBlank { "1234" },
+                    allowUpload = true,
+                    rootPath = cur.rootPath.ifBlank { Environment.getExternalStorageDirectory().absolutePath }
+                )
+                repeat(25) {
+                    if (_state.value.isRunning) return true
+                    delay(100)
+                }
+            }
+            refreshActiveUrl(context)
+            return _state.value.isRunning
+        }
+
         /** Ensures TV server is started and builds a direct HTTP stream URL for ANY local or staged file (including Android/data). */
         suspend fun ensureStartedAndBuildFileUrl(context: Context, file: File): String? {
             val current = _state.value

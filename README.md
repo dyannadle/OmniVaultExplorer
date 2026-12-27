@@ -1,6 +1,12 @@
-# OmniVault Explorer (v3.5.0)
+# OmniVault Explorer (v3.6.0)
 
 Modern Android file explorer built with **Kotlin**, **Jetpack Compose**, and **Material 3**.
+
+## What's New in v3.6.0
+- **Built-in LocalSend v2 Sender (Port 53317)** — Auto-detects **LocalSend** running on a Mi TV, Windows PC, Mac, iPhone, or Android phone and beams APKs/videos directly with live progress bars!
+- **Rock-Solid TV Browser Link (`/d` & `/d/`) + Live Self-Test** — `TvServerService.startAndWait` + live `wlan0` IP refresh + automatic HTTP self-test badge proving port `8080` is reachable before you type the link on your TV. Also includes a **Send a File Back to Phone** uploader right on `/d`!
+- **SMB / FTP / SFTP Clarity Banner + Auto-Scanner** — Clearly explains that SMB/FTP/SFTP is for Windows PCs, Router USB drives, and NAS drives (with 1-tap **Open OmniDrop (For TV)** button), plus a **Scan Wi-Fi** button to autofill discovered shares.
+- **New Tools → Network Hub Tab** — Embedded **Phone FTP Server (`ftp://<ip>:2121`)** for X-Plore/MiXplorer/Solid/Kodi/VLC/Windows Explorer, **`/24` LAN Service Scanner** (`SMB`, `FTP`, `SFTP`, `LocalSend`, `OmniVault`, `ADB`, `Cast`), **Wake-on-LAN (WoL)** sender, and pinned **Clipboard History Manager**.
 
 ## What's New in v3.5.0
 - **Fixed Edge-to-Edge Dialog Clipping** — Added `decorFitsSystemWindows = false` + `systemBarsPadding()` + `imePadding()` across **OmniDrop**, **Dual-Pane**, **SMB/FTP/SFTP**, **PDF Viewer**, **ZIP Browser**, **Cast**, and **Remote Peer Browser** so buttons are never cut off behind Android's gesture navigation bar or status bar.
@@ -65,11 +71,11 @@ Modern Android file explorer built with **Kotlin**, **Jetpack Compose**, and **M
 - **Deleted Files & Recovery Hub** — Recycle Bin (local + Shizuku), Android 11+ MediaStore Trash, and residual/cache/thumbnail deep scanner
 
 ## Download APK
-- **[Download OmniVaultExplorer-v3.5.apk](https://github.com/dyannadle/OmniVaultExplorer/raw/main/releases/OmniVaultExplorer-v3.5.apk)** (updates cleanly over v3.0 / v3.1 / v3.2 / v3.3 / v3.4)
-- Previous releases: [v3.4.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.4.apk) • [v3.3.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.3.apk) • [v3.2.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.2.apk) • [v3.1.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.1.apk) • [v3.0.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.apk) • [v2.0.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v2.apk)
+- **[Download OmniVaultExplorer-v3.6.apk](https://github.com/dyannadle/OmniVaultExplorer/raw/main/releases/OmniVaultExplorer-v3.6.apk)** (updates cleanly over v3.0–v3.5)
+- Previous releases: [v3.5.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.5.apk) • [v3.4.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.4.apk) • [v3.3.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.3.apk) • [v3.2.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.2.apk) • [v3.1.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.1.apk) • [v3.0.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.apk)
 
 ## Setup
-1. Install `OmniVaultExplorer-v3.5.apk`.
+1. Install `OmniVaultExplorer-v3.6.apk`.
 2. Open the **Access** tab and grant **All Files Access**.
 3. For `Android/data`, `Android/obb`, and **no-root system APK uninstalling**: enable **Developer Options → Wireless debugging**, install & start **Shizuku**, then tap **Authorize Shizuku**.
 4. For **direct TV playback & remote file browsing**: connect both phone and TV/device to the **same Wi-Fi network** (or Hotspot), open **TV Share → Scan**, and tap **Play on TV** on any video in **Files**.

@@ -3,6 +3,7 @@ package com.omnivault.explorer
 import android.app.Application
 import com.omnivault.explorer.core.AppSettingsStore
 import com.omnivault.explorer.core.BookmarksStore
+import com.omnivault.explorer.core.ClipboardHistoryStore
 import com.omnivault.explorer.core.RecoveryManager
 import com.omnivault.explorer.core.RemotePlayRequest
 import com.omnivault.explorer.core.StorageRepository
@@ -41,6 +42,8 @@ class OmniVaultApp : Application() {
         private set
     lateinit var folderSyncStore: FolderSyncStore
         private set
+    lateinit var clipboardHistoryStore: ClipboardHistoryStore
+        private set
 
     private val _incomingRemotePlay = MutableStateFlow<RemotePlayRequest?>(null)
     val incomingRemotePlay: StateFlow<RemotePlayRequest?> = _incomingRemotePlay.asStateFlow()
@@ -52,6 +55,7 @@ class OmniVaultApp : Application() {
         settingsStore = AppSettingsStore(this)
         networkSharesStore = NetworkSharesStore(this)
         folderSyncStore = FolderSyncStore(this)
+        clipboardHistoryStore = ClipboardHistoryStore(this)
         shizukuBridge = ShizukuBridge(this)
         shizukuBridge.register()
         storageRepository = StorageRepository(this, shizukuBridge)
