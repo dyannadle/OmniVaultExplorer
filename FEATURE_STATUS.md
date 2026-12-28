@@ -43,8 +43,16 @@ Legend: `planned` | `in progress` | `implemented` | `tested` | `blocked`
 | Conflict Policy Dialog & Operation Queue Sheet | implemented | `ui/components/FileOperationDialogs.kt`, `ui/screens/FilesScreen.kt` | Keep Both / Replace / Skip / Cancel + live Room `OperationHistory` |
 | Phase 2 Unit Tests | tested | `app/src/test/.../Phase2FileEngineTest.kt` | Verified 6/6 passing via `gradle testDebugUnitTest` |
 
+## Phase 3 — Advanced Explorer (Current Milestone)
+| Feature | Status | Key Files | Notes |
+|---|---|---|---|
+| Room Schema v2 + `MIGRATION_1_2` | implemented | `core/database/*.kt`, `app/schemas/.../2.json` | Non-destructive migration adding `collections` & `collection_items` |
+| `ExplorerOrganizationRepository` | implemented | `data/repositories/ExplorerOrganizationRepository.kt` | Collections, Tags, Favorites, vault-excluded Recents, Saved Searches |
+| Collections, Tags, Favs & Saved Searches UI | implemented | `ui/components/OrganizationDialogs.kt` | Edge-to-edge hub + batch-capable `AddToCollectionAndTagDialog` |
+| Explorer & More Wiring | implemented | `FilesScreen.kt`, `MoreScreen.kt` | Header hub icon, batch `Tag`, Save Search button, auto Recent tracking |
+| Phase 3 Unit Tests | tested | `app/src/test/.../Phase3ExplorerOrgTest.kt` | Verified 5/5 passing via `gradle testDebugUnitTest` |
+
 ## Planned in Upcoming Phases
-- **Phase 3:** Full Collections, Tags UI, Room-backed Favorites & Recent tracking from Explorer opens
 - **Phase 4:** TAR/GZIP archives, Markdown/CSV/JSON formatted viewers, Audio background `MediaSession` service
 - **Phase 5:** Visual Storage Treemap, scan history, CSV/JSON report export
 - **Phase 6:** Android Keystore master key wrapping + `BiometricPrompt` lock screen + backup manifest SHA-256 verification

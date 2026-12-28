@@ -1,4 +1,4 @@
-# OmniVault Explorer / File Manager Pro (v4.1.0-phase2)
+# OmniVault Explorer / File Manager Pro (v4.2.0-phase3)
 
 Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Hilt**, **Room**, **DataStore**, **Navigation Compose**, and **WorkManager**.
 
@@ -9,6 +9,12 @@ Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Comp
 - **[SECURITY.md](SECURITY.md)** — Vault encryption, path traversal safety, and privacy boundaries
 - **[TESTING.md](TESTING.md)** — Test commands and current/planned coverage
 - **[CHANGELOG.md](CHANGELOG.md)** — Milestone history
+
+## What's New in Phase 3 (`v4.2.0-phase3`)
+- **Room Schema v2 (`MIGRATION_1_2`):** Non-destructive migration adding `collections` and `collection_items` plus `FileTagDao` and `CollectionDao` (schema exported to `app/schemas/.../2.json`).
+- **Collections, Tags, Favorites & Saved Searches Hub:** `CollectionsAndTagsDialog` & batch-capable `AddToCollectionAndTagDialog` group file references without moving originals, normalize `#tags`, track Favorites & Recent opens (**vault strictly excluded**), and save/re-run search queries.
+- **Explorer Integration:** New header **Collections & Tags** button, Search **Save Search** bookmark button, multi-select **Tag** chip, single-item **Collect / Tag / Favorite (Room)** row, and automatic Recent tracking on media/PDF/ZIP open.
+- **Phase 3 Unit Tests:** `Phase3ExplorerOrgTest.kt` verifying tag/collection/search rules, vault exclusion, and `MIGRATION_1_2` SQL.
 
 ## What's New in Phase 2 (`v4.1.0-phase2`)
 - **Storage Provider Abstraction:** Formal `StorageProvider` & `FileOperationRepository` contracts with explicit capability flags (`LocalStorageProvider`, `SafStorageProvider` for SD/USB, and read-only `MediaStoreProvider`).
@@ -93,11 +99,11 @@ Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Comp
 - **Deleted Files & Recovery Hub** — Recycle Bin (local + Shizuku), Android 11+ MediaStore Trash, and residual/cache/thumbnail deep scanner
 
 ## Download APK
-- **[Download OmniVaultExplorer-v4.1-phase2.apk](https://github.com/dyannadle/OmniVaultExplorer/raw/main/releases/OmniVaultExplorer-v4.1-phase2.apk)** (updates cleanly over v3.0–v4.0)
-- Previous releases: [v4.0.0-phase1](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v4.0-phase1.apk) • [v3.6.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.6.apk) • [v3.5.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.5.apk) • [v3.4.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.4.apk)
+- **[Download OmniVaultExplorer-v4.2-phase3.apk](https://github.com/dyannadle/OmniVaultExplorer/raw/main/releases/OmniVaultExplorer-v4.2-phase3.apk)** (updates cleanly over v3.0–v4.1)
+- Previous releases: [v4.1.0-phase2](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v4.1-phase2.apk) • [v4.0.0-phase1](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v4.0-phase1.apk) • [v3.6.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.6.apk)
 
 ## Setup
-1. Install `OmniVaultExplorer-v4.1-phase2.apk`.
+1. Install `OmniVaultExplorer-v4.2-phase3.apk`.
 2. Open the **Access** tab and grant **All Files Access**.
 3. For `Android/data`, `Android/obb`, and **no-root system APK uninstalling**: enable **Developer Options → Wireless debugging**, install & start **Shizuku**, then tap **Authorize Shizuku**.
 4. For **direct TV playback & remote file browsing**: connect both phone and TV/device to the **same Wi-Fi network** (or Hotspot), open **TV Share → Scan**, and tap **Play on TV** on any video in **Files**.

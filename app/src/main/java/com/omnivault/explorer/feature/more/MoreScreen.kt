@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,6 +35,7 @@ fun MoreScreen(
     var showGuide by remember { mutableStateOf(false) }
     var showShares by remember { mutableStateOf(false) }
     var showDrop by remember { mutableStateOf(false) }
+    var showCollections by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(BgDeep),
@@ -43,8 +45,13 @@ fun MoreScreen(
         item {
             Column {
                 Text("More Tools & Settings", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                Text("OmniVault Explorer v${BuildConfig.VERSION_NAME} (Clean Architecture Foundation)", fontSize = 12.sp, color = TextSecondary)
+                Text("OmniVault Explorer v${BuildConfig.VERSION_NAME} (Clean Architecture)", fontSize = 12.sp, color = TextSecondary)
             }
+        }
+
+        item { SectionHeader("Explorer & Organization") }
+        item {
+            MoreMenuRow("Collections, Tags & Saved Searches", "Group file references, tag items & view recents", Icons.Default.CollectionsBookmark, AccentCyan) { showCollections = true }
         }
 
         item { SectionHeader("Storage & Recovery") }
@@ -94,7 +101,7 @@ fun MoreScreen(
             MoreMenuRow("Settings & Appearance", "Slate Dark, AMOLED Black, Light Material You, TV Mode", Icons.Default.Settings, AccentCyan) { onOpenSettings() }
         }
         item {
-            MoreMenuRow("Complete Feature Guide (14 Topics)", "Searchable step-by-step instructions", Icons.Default.MenuBook, AccentAmber) { showGuide = true }
+            MoreMenuRow("Complete Feature Guide (14 Topics)", "Searchable step-by-step instructions", Icons.AutoMirrored.Filled.MenuBook, AccentAmber) { showGuide = true }
         }
         item {
             MoreMenuRow("Replay Onboarding", "Review permission transparency & offline mode", Icons.Default.VerifiedUser, TextSecondary) { onOpenOnboarding() }
@@ -105,6 +112,12 @@ fun MoreScreen(
     if (showGuide) FileManagerHelpDialog { showGuide = false }
     if (showShares) NetworkShareBrowserDialog { showShares = false }
     if (showDrop) LanDropDialog { showDrop = false }
+    if (showCollections) {
+        com.omnivault.explorer.ui.components.CollectionsAndTagsDialog(
+            onJumpToFolder = { onOpenRecovery() },
+            onDismiss = { showCollections = false }
+        )
+    }
 }
 
 @Composable

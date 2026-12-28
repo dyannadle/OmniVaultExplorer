@@ -3,11 +3,15 @@ package com.omnivault.explorer.di
 import android.content.Context
 import androidx.room.Room
 import com.omnivault.explorer.core.database.BookmarkDao
+import com.omnivault.explorer.core.database.CollectionDao
 import com.omnivault.explorer.core.database.FavoriteDao
+import com.omnivault.explorer.core.database.FileTagDao
 import com.omnivault.explorer.core.database.OmniVaultDatabase
 import com.omnivault.explorer.core.database.OperationHistoryDao
 import com.omnivault.explorer.core.database.RecentFileDao
 import com.omnivault.explorer.core.database.SavedSearchDao
+import com.omnivault.explorer.data.repositories.FileOperationEngine
+import com.omnivault.explorer.domain.repository.FileOperationRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -26,7 +30,9 @@ object AppModule {
             context,
             OmniVaultDatabase::class.java,
             OmniVaultDatabase.DB_NAME
-        ).fallbackToDestructiveMigration().build()
+        )
+            .addMigrations(OmniVaultDatabase.MIGRATION_1_2)
+            .build()
     }
 
     @Provides
@@ -45,9 +51,14 @@ object AppModule {
     fun provideSavedSearchDao(db: OmniVaultDatabase): SavedSearchDao = db.savedSearchDao()
 
     @Provides
+    fun provideFileTagDao(db: OmniVaultDatabase): FileTagDao = db.fileTagDao()
+
+    @Provides
+    fun provideCollectionDao(db: OmniVaultDatabase): CollectionDao = db.collectionDao()
+
+    @Provides
     @Singleton
     fun provideFileOperationEngine(
         operationHistoryDao: OperationHistoryDao
-    ): com.omnivault.explorer.domain.repository.FileOperationRepository =
-        com.omnivault.explorer.data.repositories.FileOperationEngine(operationHistoryDao)
+    ): FileOperationRepository = FileOperationEngine(operationHistoryDao)
 }

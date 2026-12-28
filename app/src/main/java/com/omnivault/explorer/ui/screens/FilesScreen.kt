@@ -133,6 +133,8 @@ fun FilesScreen(
     var compressImageTarget by remember { mutableStateOf<File?>(null) }
     var organizeFolderTarget by remember { mutableStateOf<String?>(null) }
     var showOperationQueue by remember { mutableStateOf(false) }
+    var showCollectionsHub by remember { mutableStateOf(false) }
+    var organizeTargetEntries by remember { mutableStateOf<List<FileEntry>?>(null) }
     var pendingConflictPaste by remember { mutableStateOf<Triple<List<FileEntry>, Boolean, List<FileEntry>>?>(null) }
     val activeOps by app.fileOperationEngine.activeOperations.collectAsState()
     val opHistory by app.metadataDatabase.operationHistoryDao().observeHistory(30).collectAsState(initial = emptyList())
@@ -317,6 +319,9 @@ fun FilesScreen(
                             IconButton(onClick = { showOperationQueue = true }, modifier = Modifier.size(32.dp)) {
                                 val hasRunning = activeOps.any { it.status == com.omnivault.explorer.domain.model.OperationStatus.RUNNING }
                                 Icon(Icons.Default.SwapVert, "Operation Queue", tint = if (hasRunning) AccentGreen else TextSecondary, modifier = Modifier.size(19.dp))
+                            }
+                            IconButton(onClick = { showCollectionsHub = true }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Default.CollectionsBookmark, "Collections & Tags", tint = AccentViolet, modifier = Modifier.size(19.dp))
                             }
                             IconButton(onClick = { showHelpGuide = true }, modifier = Modifier.size(32.dp)) {
                                 Icon(Icons.AutoMirrored.Filled.HelpOutline, "Help Guide", tint = AccentCyan, modifier = Modifier.size(19.dp))
@@ -521,6 +526,18 @@ fun FilesScreen(
                                         }
                                     }
                                 ) { Text("Find") }
+                                IconButton(
+                                    enabled = searchQuery.isNotBlank(),
+                                    onClick = {
+                                        scope.launch {
+                                            val searchScope = if (globalSearch) null else currentPath
+                                            val ok = app.organizationRepository.saveSearch(searchQuery, searchScope)
+                                            Toast.makeText(context, if (ok) "Search saved!" else "Enter a search query", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                ) {
+                                    Icon(Icons.Default.BookmarkAdd, "Save search", tint = AccentAmber)
+                                }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 FilterChip(selected = !globalSearch, onClick = { globalSearch = false }, label = { Text("Current Folder", fontSize = 10.sp) })
@@ -699,6 +716,9 @@ fun FilesScreen(
                                 Toast.makeText(context, if (ok) "Created ${zipFile.name}" else "ZIP failed (local only)", Toast.LENGTH_SHORT).show()
                                 selectedPaths = emptySet(); refreshTick++
                             }
+                        }
+                        BatchActionChip(Icons.Default.CollectionsBookmark, "Tag", tint = AccentViolet) {
+                            organizeTargetEntries = picked
                         }
                         BatchActionChip(Icons.Default.DeleteOutline, "Trash", tint = AccentAmber) {
                             runBatchTrash(picked)
@@ -1104,6 +1124,10 @@ fun FilesScreen(
                         }
                     }
                     HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(vertical = 4.dp))
+                    ActionRow(Icons.Default.CollectionsBookmark, "Collect / Tag / Favorite (Room)", tint = AccentViolet) {
+                        organizeTargetEntries = listOf(entry); actionEntry = null
+                        scope.launch { app.organizationRepository.recordRecentOpen(entry.path, entry.name, if (entry.isDirectory) null else entry.size) }
+                    }
                     ActionRow(Icons.Default.ContentCopy, "Copy") { clipboardEntries = listOf(entry); clipboardIsCut = false; actionEntry = null }
                     ActionRow(Icons.Default.ContentCut, "Cut / Move") { clipboardEntries = listOf(entry); clipboardIsCut = true; actionEntry = null }
                     ActionRow(Icons.Default.DriveFileRenameOutline, "Rename") { renameInput = entry.name; renameEntry = entry; actionEntry = null }
@@ -1324,6 +1348,38 @@ fun FilesScreen(
             onDismissCompleted = { app.fileOperationEngine.dismissCompleted() },
             onDismiss = { showOperationQueue = false }
         )
+    }
+    if (showCollectionsHub) {
+        CollectionsAndTagsDialog(
+            onJumpToFolder = { navigateTo(it) },
+            onRunSavedSearch = { q, scopePath ->
+                searchOpen = true
+                searchQuery = q
+                globalSearch = scopePath == null
+                scope.launch {
+                    isLoading = true
+                    activeLibraryLabel = null
+                    searchResults = repo.searchFiles(scopePath ?: primaryRoot, q, showHidden)
+                    isLoading = false
+                }
+            },
+            onDismiss = { showCollectionsHub = false }
+        )
+    }
+    organizeTargetEntries?.let { targets ->
+        AddToCollectionAndTagDialog(
+            entries = targets,
+            onDismiss = {
+                organizeTargetEntries = null
+                selectedPaths = emptySet()
+            }
+        )
+    }
+    LaunchedEffect(videoViewTarget, audioViewTarget, imageViewTarget, pdfViewTarget, zipBrowseTarget) {
+        val opened = videoViewTarget?.first ?: audioViewTarget?.first ?: imageViewTarget?.first ?: pdfViewTarget ?: zipBrowseTarget
+        if (opened != null) {
+            app.organizationRepository.recordRecentOpen(opened.absolutePath, opened.name, opened.length())
+        }
     }
     qrShareText?.let { txt ->
         QrGeneratorDialog(initialContent = txt, title = "Stream / Share QR Code") { qrShareText = null }

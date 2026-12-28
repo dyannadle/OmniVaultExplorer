@@ -58,3 +58,26 @@ data class SavedSearchEntity(
     val scopeUri: String?,
     val createdAt: Long
 )
+
+@Entity(tableName = "collections")
+data class CollectionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val description: String = "",
+    val accentHex: Long = 0xFF38BDF8L,
+    val createdAt: Long
+)
+
+@Entity(
+    tableName = "collection_items",
+    primaryKeys = ["collectionId", "fileUri"]
+)
+data class CollectionItemEntity(
+    val collectionId: Long,
+    val fileUri: String,
+    val name: String,
+    val sizeBytes: Long?,
+    val isDirectory: Boolean,
+    val addedAt: Long
+)
+

@@ -28,6 +28,7 @@ class OmniVaultApp : Application() {
 
     @javax.inject.Inject lateinit var fileOperationEngine: com.omnivault.explorer.domain.repository.FileOperationRepository
     @javax.inject.Inject lateinit var metadataDatabase: com.omnivault.explorer.core.database.OmniVaultDatabase
+    @javax.inject.Inject lateinit var organizationRepository: com.omnivault.explorer.data.repositories.ExplorerOrganizationRepository
 
     lateinit var shizukuBridge: ShizukuBridge
         private set

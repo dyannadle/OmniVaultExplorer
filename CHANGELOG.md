@@ -1,5 +1,11 @@
 # Changelog
 
+## v4.2.0-phase3 (2026-12-28) — Master Spec Phase 3: Advanced Explorer
+- Upgraded Room `OmniVaultDatabase` to schema v2 (`exportSchema = true`) with non-destructive `MIGRATION_1_2` adding `collections` and `collection_items`, plus `FileTagDao` and `CollectionDao`.
+- Added Hilt `ExplorerOrganizationRepository` managing Collections (references without moving originals), normalized Tags, Room Favorites, vault-excluded Recent opens, and Saved Searches.
+- Added edge-to-edge `CollectionsAndTagsDialog` and batch-capable `AddToCollectionAndTagDialog`, wired into `FilesScreen.kt` (header icon, Save Search bookmark button, batch `Tag` chip, action sheet row, automatic Recent tracking) and `MoreScreen.kt`.
+- Added 5 unit tests in `Phase3ExplorerOrgTest.kt`.
+
 ## v4.1.0-phase2 (2026-12-28) — Master Spec Phase 2: Core File Manager Engine
 - Added Clean Architecture domain contracts: `StorageModels.kt` and `StorageProvider.kt` / `FileOperationRepository.kt` with explicit capability flags.
 - Added `LocalStorageProvider`, `SafStorageProvider` (SD/USB/SAF trees), and read-only `MediaStoreProvider` (Images, Video, Audio).

@@ -25,6 +25,12 @@ gradle assembleDebug --no-daemon
   - Partial failure reporting & safe move (delete source only after copy succeeds)
   - `LocalStorageProvider` hidden-file filtering and `../` path-escape rejection
   - Streaming `sha256File` known-digest verification
+- `app/src/test/java/com/omnivault/explorer/Phase3ExplorerOrgTest.kt`:
+  - Tag sanitization & validation (`#Work!`, spaces, length limits)
+  - Collection name validation (rejects blank, slashes, overly long)
+  - Strict encrypted vault (`.ovault` / `OmniVault_Vault`) exclusion from RecentFiles
+  - Saved search normalization
+  - Room `MIGRATION_1_2` SQL table & composite-key checks
 
 ## Planned Test Suites (Phases 2–9)
 - Room DAO migration & CRUD instrumentation tests
