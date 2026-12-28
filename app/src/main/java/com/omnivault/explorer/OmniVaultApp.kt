@@ -12,6 +12,7 @@ import com.omnivault.explorer.network.clients.NetworkSharesStore
 import com.omnivault.explorer.server.LinkBridgeStore
 import com.omnivault.explorer.shizuku.ShizukuBridge
 import com.omnivault.explorer.tools.FolderSyncStore
+import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +23,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@HiltAndroidApp
 class OmniVaultApp : Application() {
 
     lateinit var shizukuBridge: ShizukuBridge

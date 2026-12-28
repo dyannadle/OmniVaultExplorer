@@ -1,0 +1,44 @@
+# Feature Status
+
+Honest status tracker for **OmniVault Explorer / File Manager Pro** aligned with `File_Manager_Pro_Master_Build_Specification.md`.
+
+Legend: `planned` | `in progress` | `implemented` | `tested` | `blocked`
+
+## Phase 1 — Foundation (Current Milestone)
+| Feature | Status | Key Files | Notes |
+|---|---|---|---|
+| Version Catalog (`libs.versions.toml`) | implemented | `gradle/libs.versions.toml` | AGP 8.5.2, Kotlin 1.9.24, KSP, Hilt, Room, DataStore, Nav |
+| Hilt DI Setup | implemented | `OmniVaultApp.kt`, `di/AppModule.kt` | `@HiltAndroidApp`, `@AndroidEntryPoint`, Room & DAO providers |
+| Room Metadata Database | implemented | `core/database/*.kt` | RecentFiles, Favorites, Bookmarks, FileTags, OperationHistory, SavedSearches (no secrets) |
+| DataStore Preferences | implemented | `core/datastore/PreferencesDataStore.kt` | Theme, TV Mode, Onboarding, Home dashboard toggles, Hidden default |
+| Theme System (Light You / Dark / AMOLED) | implemented | `ui/theme/Theme.kt`, `feature/settings/SettingsScreen.kt` | Reactive live switching across all screens |
+| App Shell (NavHost + Drawer + 5-Tab Bar) | implemented | `MainActivity.kt`, `core/navigation/AppRoutes.kt` | Home, Files, Transfer, Storage, More |
+| Onboarding & Permission Transparency | implemented | `feature/onboarding/OnboardingScreen.kt`, `core/permissions/PermissionStatusManager.kt` | Honest states, offline limited-mode fallback |
+| Home Dashboard | implemented | `feature/home/HomeScreen.kt`, `HomeViewModel.kt` | Live StatFs storage, categories, recents (vault excluded), favorites, active servers |
+| Phase 1 Unit Tests | tested | `app/src/test/.../Phase1FoundationTest.kt` | Verified passing via `gradle testDebugUnitTest` |
+
+## Existing Working Features Preserved from v3.6.0 (Pending Refactor into Clean Architecture Phases 2–8)
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Local & Hidden Storage Explorer + Multi-Tab | implemented | Phase 2/3 | `ui/screens/FilesScreen.kt`, `core/StorageRepository.kt` |
+| `Android/data` & `Android/obb` via Shizuku | implemented | Phase 2 | Requires Wireless Debugging + Shizuku; some OEM ROMs block `unlink()` |
+| Dual-Pane Split View | implemented | Phase 3 | `ui/components/DualPaneBrowserDialog.kt` |
+| Image / Video / Audio / PDF / ZIP / Text / Hex Viewers | implemented | Phase 4 | Native `PdfRenderer`, `ZipFile`, crash-safe HTTP 206 player |
+| Image Compressor & Auto-Organize Folder | implemented | Phase 4 | `tools/PowerUtilities.kt` |
+| Storage Analyzer, Duplicates, Empty Folders, Recovery | implemented | Phase 5 | `tools/StorageAnalyzer.kt`, `ui/screens/RecoveryScreen.kt` |
+| AES-256-GCM Encrypted Vault (`.ovault`) | implemented | Phase 6 | `tools/FileVaultManager.kt` (Keystore + BiometricPrompt planned in Phase 6) |
+| Scheduled Folder Backup / Sync (WorkManager) | implemented | Phase 6 | `tools/FolderSyncManager.kt` (manifest + verification planned in Phase 6) |
+| SMB2/3, FTP, SFTP Client & Phone FTP Server (2121) | implemented | Phase 7 | `network/clients/NetworkShareClient.kt`, `server/LocalFtpServer.kt` |
+| OmniDrop LAN Transfer, `/d` TV Link, LocalSend v2, Cast V2/DLNA | implemented | Phase 7 | `network/LanDropManager.kt`, `network/LocalSendClient.kt`, `network/GoogleCastClient.kt` |
+| Root / System APK Manager & Shell Console | implemented | Phase 4 | `tools/ApkManager.kt`, `ui/screens/ToolsScreen.kt` |
+| Network Hub (LAN Scanner, WoL, Clipboard History) | implemented | Phase 7 | `ui/components/NetworkHubTab.kt` |
+| Dedicated Android TV Leanback UI Mode | implemented | Phase 9 | `ui/screens/TvLeanbackScreen.kt`, `res/drawable/tv_banner.xml` |
+
+## Planned in Upcoming Phases
+- **Phase 2:** Formal `StorageProvider` interface + `SafStorageProvider` + `MediaStoreProvider` + conflict policy dialog + streaming operation engine queue backed by Room `OperationHistory`
+- **Phase 3:** Full Collections, Tags UI, Room-backed Favorites & Recent tracking from Explorer opens
+- **Phase 4:** TAR/GZIP archives, Markdown/CSV/JSON formatted viewers, Audio background `MediaSession` service
+- **Phase 5:** Visual Storage Treemap, scan history, CSV/JSON report export
+- **Phase 6:** Android Keystore master key wrapping + `BiometricPrompt` lock screen + backup manifest SHA-256 verification
+- **Phase 7:** WebDAV provider, OAuth Cloud adapters (Google Drive / Dropbox / OneDrive), SSH host-key verification, Encrypted credential storage
+- **Phase 8:** On-device OCR, Natural-language local search parser, Automation rule builder with explicit confirmation workflow, optional pluggable AI provider

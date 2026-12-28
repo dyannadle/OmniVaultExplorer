@@ -1,0 +1,28 @@
+# Testing
+
+## Running Unit Tests
+```bash
+gradle testDebugUnitTest --no-daemon
+```
+*(In restricted network environments, pass `--init-script <mirror.init.gradle.kts>` to resolve Maven Central artifacts via Google's mirror.)*
+
+## Building Debug APK
+```bash
+gradle assembleDebug --no-daemon
+```
+
+## Current Automated Coverage (Phase 1)
+- `app/src/test/java/com/omnivault/explorer/Phase1FoundationTest.kt`:
+  - Primary 5-tab navigation contract (`Home`, `Files`, `Transfer`, `Storage`, `More`) and route uniqueness
+  - Permission summary truthfulness (never reports full access when All Files Access is denied)
+  - Private LAN & Tailscale (`100.64.0.0/10`) vs public IP classification
+  - Unicode & case-insensitive file type classification
+  - SHA-256 hashing & line-by-line text diff correctness
+
+## Planned Test Suites (Phases 2–9)
+- Room DAO migration & CRUD instrumentation tests
+- `StorageProvider` local/SAF/MediaStore contract tests
+- File conflict handling & streaming large-file copy/move tests
+- Corrupt ZIP / Zip-Slip rejection tests
+- Vault AES-256-GCM round-trip & wrong-password tests
+- Compose UI tests for navigation, onboarding, and destructive confirmations

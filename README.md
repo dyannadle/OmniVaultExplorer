@@ -1,6 +1,22 @@
-# OmniVault Explorer (v3.6.0)
+# OmniVault Explorer / File Manager Pro (v4.0.0-phase1)
 
-Modern Android file explorer built with **Kotlin**, **Jetpack Compose**, and **Material 3**.
+Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Hilt**, **Room**, **DataStore**, **Navigation Compose**, and **WorkManager**.
+
+## Documentation
+- **[FEATURE_STATUS.md](FEATURE_STATUS.md)** — Honest tracker across Phases 1–9
+- **[ARCHITECTURE.md](ARCHITECTURE.md)** — Package layers, DI flow, and design decisions
+- **[PERMISSIONS.md](PERMISSIONS.md)** — Android-version behavior, fallbacks, and Play policy notes
+- **[SECURITY.md](SECURITY.md)** — Vault encryption, path traversal safety, and privacy boundaries
+- **[TESTING.md](TESTING.md)** — Test commands and current/planned coverage
+- **[CHANGELOG.md](CHANGELOG.md)** — Milestone history
+
+## What's New in Phase 1 (`v4.0.0-phase1`)
+- **Clean Architecture + MVVM Foundation:** Gradle Version Catalog (`gradle/libs.versions.toml`), **KSP**, **Hilt** (`@HiltAndroidApp`, `@AndroidEntryPoint`, `AppModule`), **Room** metadata database (`omnivault_metadata.db`, `exportSchema = true`), **DataStore Preferences**, and **Navigation Compose**.
+- **5-Tab App Shell + Modal Navigation Drawer:** Primary tabs **Home**, **Files**, **Transfer**, **Storage**, and **More** plus **Onboarding**, **Tools**, **Permissions & Access**, and **Settings**.
+- **Live Home Dashboard:** Real `StatFs` storage card, category shortcuts, quick-access folders, accessible recent files (**private vault excluded**), Room + Bookmark favorites, active TV/FTP server status banner, and configurable cards.
+- **Permission Transparency & Onboarding:** `PermissionStatusManager` reports real Android runtime/special permission states with offline limited-mode fallbacks (never fakes access).
+- **Automated Unit Tests:** `Phase1FoundationTest.kt` verifying routes, permission summaries, LAN/Tailscale IP checks, Unicode file classification, and SHA-256/diff utilities.
+- **All v3.6.0 features preserved intact** (Shizuku `Android/data`, Cast V2/DLNA, LocalSend v2, OmniDrop `/d`, FTP Server 2121, SMB/FTP/SFTP, Dual-Pane, PDF/ZIP, Vault, Sync, TV Leanback UI).
 
 ## What's New in v3.6.0
 - **Built-in LocalSend v2 Sender (Port 53317)** — Auto-detects **LocalSend** running on a Mi TV, Windows PC, Mac, iPhone, or Android phone and beams APKs/videos directly with live progress bars!
@@ -71,11 +87,11 @@ Modern Android file explorer built with **Kotlin**, **Jetpack Compose**, and **M
 - **Deleted Files & Recovery Hub** — Recycle Bin (local + Shizuku), Android 11+ MediaStore Trash, and residual/cache/thumbnail deep scanner
 
 ## Download APK
-- **[Download OmniVaultExplorer-v3.6.apk](https://github.com/dyannadle/OmniVaultExplorer/raw/main/releases/OmniVaultExplorer-v3.6.apk)** (updates cleanly over v3.0–v3.5)
-- Previous releases: [v3.5.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.5.apk) • [v3.4.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.4.apk) • [v3.3.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.3.apk) • [v3.2.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.2.apk) • [v3.1.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.1.apk) • [v3.0.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.apk)
+- **[Download OmniVaultExplorer-v4.0-phase1.apk](https://github.com/dyannadle/OmniVaultExplorer/raw/main/releases/OmniVaultExplorer-v4.0-phase1.apk)** (updates cleanly over v3.0–v3.6)
+- Previous releases: [v3.6.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.6.apk) • [v3.5.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.5.apk) • [v3.4.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.4.apk) • [v3.3.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.3.apk) • [v3.2.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.2.apk) • [v3.1.0](https://github.com/dyannadle/OmniVaultExplorer/blob/main/releases/OmniVaultExplorer-v3.1.apk)
 
 ## Setup
-1. Install `OmniVaultExplorer-v3.6.apk`.
+1. Install `OmniVaultExplorer-v4.0-phase1.apk`.
 2. Open the **Access** tab and grant **All Files Access**.
 3. For `Android/data`, `Android/obb`, and **no-root system APK uninstalling**: enable **Developer Options → Wireless debugging**, install & start **Shizuku**, then tap **Authorize Shizuku**.
 4. For **direct TV playback & remote file browsing**: connect both phone and TV/device to the **same Wi-Fi network** (or Hotspot), open **TV Share → Scan**, and tap **Play on TV** on any video in **Files**.
