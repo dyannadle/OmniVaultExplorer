@@ -13,8 +13,9 @@ All permissions are checked dynamically at runtime via `core/permissions/Permiss
 | `FOREGROUND_SERVICE` / `DATA_SYNC` / `WAKE_LOCK` | All | Keeps TV HTTP server alive during streaming | Foreground service stops cleanly on user action |
 | `REQUEST_INSTALL_PACKAGES` | All | Optional APK handoff to Android system package installer | Inspection and browsing keep working |
 | `QUERY_ALL_PACKAGES` / `REQUEST_DELETE_PACKAGES` | All | Installed & system APK listing and Android uninstall intent handoff | Optional; subject to Google Play policy review if published to Play |
+| `USE_BIOMETRIC` | API 28+ (Android 9+) | Optional `BiometricPrompt` lock gate for the encrypted local Vault | PIN lock or unlocked Vault continues working |
 
 ## Restricted Paths & Policy Notes
 - **`Android/data` & `Android/obb`:** Restricted by Scoped Storage on Android 11+. Optional access relies on user-configured **Shizuku** (Wireless Debugging ADB shell); some Android 14–16 OEM ROMs still block `unlink()` inside specific app folders.
 - **Root (`/system`, `/data/data`):** Strictly unavailable on non-rooted devices; never bypassed.
-- **Google Play Policy:** `MANAGE_EXTERNAL_STORAGE` and `QUERY_ALL_PACKAGES` require Play declaration eligibility for Play Store distribution. Direct APK distribution works without Play restrictions.
+- **Google Play Policy:** `MANAGE_EXTERNAL_STORAGE` and `QUERY_ALL_PACKAGES` require Play declaration eligibility for Play Store distribution. See [`PLAY_LISTING.md`](PLAY_LISTING.md) and [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md). Direct APK distribution works without Play restrictions.

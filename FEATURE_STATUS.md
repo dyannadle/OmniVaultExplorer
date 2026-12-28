@@ -108,6 +108,17 @@ Legend: `planned` | `in progress` | `implemented` | `tested` | `blocked`
 | Security & Performance Audit Doc | implemented | `SECURITY_REVIEW.md` | Complete audit table, bounded I/O review, honest limitations |
 | Phase 9 Unit Tests | tested | `app/src/test/.../Phase9PolishTest.kt` | Verified 4/4 passing (49/49 total) via `gradle testDebugUnitTest` |
 
-## Planned in Upcoming Phases
-- **Phase 4 (Deferred):** Audio background `MediaSession` service (kept separate from document/archive tools)
-- **Phase 10:** Production release signing keystore, Play listing prep, final privacy policy & rollout plan
+## Phase 10 — Release (`v5.0.0`, `versionCode 19`)
+| Feature | Status | Key Files | Notes |
+|---|---|---|---|
+| Branding, Adaptive Icon & TV Banner | verified | `res/mipmap-anydpi-v26/ic_launcher.xml`, `res/drawable/tv_banner.xml` | 66dp safe-zone adaptive + monochrome icon & Android TV Leanback banner |
+| Privacy Policy & Play Store Listing Pack | implemented | `PRIVACY_POLICY.md`, `PLAY_LISTING.md`, `PERMISSIONS.md` | Data Safety answers, Play permission declarations, screenshot plan |
+| Production R8/ProGuard Rules | implemented | `app/proguard-rules.pro` | Keep rules for Shizuku, Room, Hilt, SMBJ, Commons-Net, JSch |
+| Release Notes, Closed Testing & Rollout Plan | implemented | `RELEASE_NOTES_v5.0.0.md`, `CHANGELOG.md`, `README.md` | 10%→25%→50%→100% staged rollout + production keystore signing instructions |
+| Full Automated Test Suite | tested | `app/src/test/.../Phase1..9*.kt` | 49/49 passing via `gradle testDebugUnitTest` |
+
+## Honest Deferred / External Items
+- **Audio background `MediaSession` service** (deferred from Phase 4)
+- **Google Drive / Dropbox / OneDrive OAuth sign-in** (adapter contracts ready; requires registered OAuth Client IDs)
+- **On-device ML Kit OCR** (intentionally unbundled to avoid ~15 MB + Play Services dependency)
+- **Production Play Upload Keystore** (must be generated locally outside Git; VM APK uses shared debug cert for seamless in-place updates)

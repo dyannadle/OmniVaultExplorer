@@ -1,15 +1,23 @@
-# OmniVault Explorer / File Manager Pro (v4.8.0-phase9-rc1)
+# OmniVault Explorer / File Manager Pro (`v5.0.0`)
 
 Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Hilt**, **Room**, **DataStore**, **Navigation Compose**, and **WorkManager**.
 
-## Documentation
+## Release & Documentation
+- **[RELEASE_NOTES_v5.0.0.md](RELEASE_NOTES_v5.0.0.md)** — `v5.0.0` release highlights, closed testing, staged rollout & signing guide
+- **[PRIVACY_POLICY.md](PRIVACY_POLICY.md)** — Offline-first zero-telemetry privacy policy
+- **[PLAY_LISTING.md](PLAY_LISTING.md)** — Google Play listing draft, Data Safety answers & permission declarations
 - **[FEATURE_STATUS.md](FEATURE_STATUS.md)** — Honest tracker across Phases 1–10
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** — Package layers, DI flow, and design decisions
 - **[PERMISSIONS.md](PERMISSIONS.md)** — Android-version behavior, fallbacks, and Play policy notes
 - **[SECURITY.md](SECURITY.md)** — Vault encryption, path traversal safety, and privacy boundaries
 - **[SECURITY_REVIEW.md](SECURITY_REVIEW.md)** — Phase 9 RC security, performance & compatibility audit
-- **[TESTING.md](TESTING.md)** — Test commands and current/planned coverage
+- **[TESTING.md](TESTING.md)** — Test commands and verified coverage (`49/49` unit tests passing)
 - **[CHANGELOG.md](CHANGELOG.md)** — Milestone history
+
+## What's New in Phase 10 (`v5.0.0`)
+- **Production Release Package:** Complete [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md), [`PLAY_LISTING.md`](PLAY_LISTING.md), [`RELEASE_NOTES_v5.0.0.md`](RELEASE_NOTES_v5.0.0.md), updated [`PERMISSIONS.md`](PERMISSIONS.md), and production R8 keep rules (`app/proguard-rules.pro`).
+- **Branding & TV Assets Verified:** Safe-zone adaptive/monochrome launcher icon (`ic_launcher.xml`) and Android TV Leanback banner (`tv_banner.xml`).
+- **Tagged Release `v5.0.0` (`versionCode 19`):** All 10 Master Build Spec phases delivered with seamless in-place updates over prior builds.
 
 ## What's New in Phase 9 (`v4.8.0-phase9-rc1` — Release Candidate)
 - **Security Hardening:** Disabled Android cloud auto-backup (`allowBackup="false"`, `fullBackupContent="false"`) to protect Keystore-bound encrypted prefs; published [SECURITY_REVIEW.md](SECURITY_REVIEW.md).

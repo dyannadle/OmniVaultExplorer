@@ -1,5 +1,12 @@
 # Changelog
 
+## v5.0.0 (2026-12-28) — Master Spec Phase 10: Production Release
+- Completed all 10 phases of the OmniVault Explorer / File Manager Pro Master Build Specification.
+- Added offline-first [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md), Google Play listing & Data Safety pack [`PLAY_LISTING.md`](PLAY_LISTING.md), and [`RELEASE_NOTES_v5.0.0.md`](RELEASE_NOTES_v5.0.0.md) (closed-testing, staged rollout, and production signing instructions).
+- Added production R8/ProGuard keep rules in `app/proguard-rules.pro` (Shizuku, Room, Hilt, SMBJ, Commons-Net, JSch).
+- Updated `PERMISSIONS.md` with `USE_BIOMETRIC` and Play policy references.
+- Verified branding assets (`ic_launcher.xml` adaptive/monochrome safe-zone icon + `tv_banner.xml`), `49/49` passing unit tests, and tagged **`v5.0.0`**.
+
 ## v4.8.0-phase9-rc1 (2026-12-28) — Master Spec Phase 9: Polish & Optimization (Release Candidate)
 - **Security Hardening:** Set `android:allowBackup="false"` and `android:fullBackupContent="false"` in `AndroidManifest.xml` to protect Keystore-bound encrypted prefs; published full `SECURITY_REVIEW.md`.
 - **Hardened Crash Diagnostics (`CrashReportStore.kt`):** Scrubs sensitive parameters (`password=`, `token=`, `pin=`, `Bearer`), caps traces at 8 KB, keeps rolling 5-entry history, and surfaces Compatibility & Diagnostics summary in `DeviceInfoTab`.
