@@ -49,6 +49,7 @@ import com.omnivault.explorer.core.*
 import com.omnivault.explorer.server.TvServerService
 import com.omnivault.explorer.shizuku.ShizukuStatus
 import com.omnivault.explorer.tools.ArchiveManager
+import com.omnivault.explorer.tools.TarGzipManager
 import com.omnivault.explorer.ui.components.*
 import com.omnivault.explorer.ui.theme.*
 import kotlinx.coroutines.launch
@@ -130,6 +131,10 @@ fun FilesScreen(
     var dropFilesTarget by remember { mutableStateOf<List<File>?>(null) }
     var pdfViewTarget by remember { mutableStateOf<File?>(null) }
     var zipBrowseTarget by remember { mutableStateOf<File?>(null) }
+    var tarBrowseTarget by remember { mutableStateOf<File?>(null) }
+    var csvViewTarget by remember { mutableStateOf<File?>(null) }
+    var jsonViewTarget by remember { mutableStateOf<File?>(null) }
+    var markdownViewTarget by remember { mutableStateOf<File?>(null) }
     var compressImageTarget by remember { mutableStateOf<File?>(null) }
     var organizeFolderTarget by remember { mutableStateOf<String?>(null) }
     var showOperationQueue by remember { mutableStateOf(false) }
@@ -717,6 +722,18 @@ fun FilesScreen(
                                 selectedPaths = emptySet(); refreshTick++
                             }
                         }
+                        BatchActionChip(Icons.Default.Archive, "TGZ", tint = AccentCyan) {
+                            scope.launch {
+                                val tgzFile = File(currentPath, "archive_${System.currentTimeMillis()}.tar.gz")
+                                val res = TarGzipManager.createTarGzip(picked.map { File(it.path) }, tgzFile)
+                                Toast.makeText(
+                                    context,
+                                    if (res.isSuccess) "Created ${tgzFile.name}" else "TAR.GZ failed: ${res.exceptionOrNull()?.message ?: "local only"}",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                selectedPaths = emptySet(); refreshTick++
+                            }
+                        }
                         BatchActionChip(Icons.Default.CollectionsBookmark, "Tag", tint = AccentViolet) {
                             organizeTargetEntries = picked
                         }
@@ -1075,6 +1092,30 @@ fun FilesScreen(
                                 stageEntryForLocalAction(entry) { zipBrowseTarget = it }
                             }
                         }
+                        if (TarGzipManager.isTarLike(entry.name) || TarGzipManager.isGzipOnly(entry.name)) {
+                            ActionRow(Icons.Default.Archive, "Browse / Extract TAR/GZIP", tint = AccentCyan) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { tarBrowseTarget = it }
+                            }
+                        }
+                        if (entry.name.endsWith(".csv", ignoreCase = true)) {
+                            ActionRow(Icons.Default.TableChart, "Open CSV Table Viewer", tint = AccentGreen) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { csvViewTarget = it }
+                            }
+                        }
+                        if (entry.name.endsWith(".json", ignoreCase = true)) {
+                            ActionRow(Icons.Default.DataObject, "JSON Viewer & Formatter", tint = AccentCyan) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { jsonViewTarget = it }
+                            }
+                        }
+                        if (entry.name.endsWith(".md", ignoreCase = true)) {
+                            ActionRow(Icons.Default.Article, "Markdown Previewer", tint = AccentViolet) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { markdownViewTarget = it }
+                            }
+                        }
                         if (FileUtils.isImage(entry.name)) {
                             ActionRow(Icons.Default.PhotoSizeSelectLarge, "Compress & Resize Image", tint = AccentGreen) {
                                 actionEntry = null
@@ -1289,6 +1330,22 @@ fun FilesScreen(
             onDismiss = { zipBrowseTarget = null }
         )
     }
+    tarBrowseTarget?.let { tar ->
+        TarGzipBrowserDialog(
+            archiveFile = tar,
+            onExtracted = { refreshTick++ },
+            onDismiss = { tarBrowseTarget = null }
+        )
+    }
+    csvViewTarget?.let { csv ->
+        CsvViewerDialog(file = csv, onDismiss = { csvViewTarget = null })
+    }
+    jsonViewTarget?.let { js ->
+        JsonViewerDialog(file = js, onSaved = { refreshTick++ }, onDismiss = { jsonViewTarget = null })
+    }
+    markdownViewTarget?.let { md ->
+        MarkdownViewerDialog(file = md, onDismiss = { markdownViewTarget = null })
+    }
     compressImageTarget?.let { img ->
         ImageCompressorDialog(
             imageFile = img,
@@ -1375,8 +1432,26 @@ fun FilesScreen(
             }
         )
     }
-    LaunchedEffect(videoViewTarget, audioViewTarget, imageViewTarget, pdfViewTarget, zipBrowseTarget) {
-        val opened = videoViewTarget?.first ?: audioViewTarget?.first ?: imageViewTarget?.first ?: pdfViewTarget ?: zipBrowseTarget
+    LaunchedEffect(
+        videoViewTarget,
+        audioViewTarget,
+        imageViewTarget,
+        pdfViewTarget,
+        zipBrowseTarget,
+        tarBrowseTarget,
+        csvViewTarget,
+        jsonViewTarget,
+        markdownViewTarget
+    ) {
+        val opened = videoViewTarget?.first
+            ?: audioViewTarget?.first
+            ?: imageViewTarget?.first
+            ?: pdfViewTarget
+            ?: zipBrowseTarget
+            ?: tarBrowseTarget
+            ?: csvViewTarget
+            ?: jsonViewTarget
+            ?: markdownViewTarget
         if (opened != null) {
             app.organizationRepository.recordRecentOpen(opened.absolutePath, opened.name, opened.length())
         }

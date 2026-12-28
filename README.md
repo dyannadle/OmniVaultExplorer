@@ -1,4 +1,4 @@
-# OmniVault Explorer / File Manager Pro (v4.2.0-phase3)
+# OmniVault Explorer / File Manager Pro (v4.3.0-phase4)
 
 Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Hilt**, **Room**, **DataStore**, **Navigation Compose**, and **WorkManager**.
 
@@ -9,6 +9,13 @@ Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Comp
 - **[SECURITY.md](SECURITY.md)** — Vault encryption, path traversal safety, and privacy boundaries
 - **[TESTING.md](TESTING.md)** — Test commands and current/planned coverage
 - **[CHANGELOG.md](CHANGELOG.md)** — Milestone history
+
+## What's New in Phase 4 (`v4.3.0-phase4`)
+- **TAR / TAR.GZ / TGZ / GZIP Archive Engine (`TarGzipManager.kt`):** Pure-Kotlin POSIX ustar inspector, extractor, `.tar.gz` creator, and single-file `.gz` helper with **Tar-Slip path-traversal protection** and safety caps (`10,000` entries, `2 GB`).
+- **Structured Document Viewers (`StructuredViewers.kt` + `DocumentParsers.kt`):** Edge-to-edge **CSV Table Viewer** (filterable, RFC-4180 aware), **JSON Viewer & Formatter** (validate, pretty-print, minify, save), and **Markdown Previewer** (Preview/Raw toggle).
+- **Android Print Integration (`PrintHelperUtils.kt`):** Print CSV, JSON, and Markdown files straight from the viewer header via Android's native `PrintManager`.
+- **Explorer Integration:** Batch **`TGZ`** chip in multi-select bar, single-item viewer actions, and automatic Room `RecentFiles` tracking for all new viewers.
+- **Phase 4 Unit Tests:** `Phase4FileToolsTest.kt` verifying TAR/GZIP round-trips, Tar-Slip safety, corrupt archives, CSV, JSON, and Markdown parsing.
 
 ## What's New in Phase 3 (`v4.2.0-phase3`)
 - **Room Schema v2 (`MIGRATION_1_2`):** Non-destructive migration adding `collections` and `collection_items` plus `FileTagDao` and `CollectionDao` (schema exported to `app/schemas/.../2.json`).

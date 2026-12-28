@@ -11,7 +11,7 @@ gradle testDebugUnitTest --no-daemon
 gradle assembleDebug --no-daemon
 ```
 
-## Current Automated Coverage (Phase 1)
+## Current Automated Coverage (Phases 1–4)
 - `app/src/test/java/com/omnivault/explorer/Phase1FoundationTest.kt`:
   - Primary 5-tab navigation contract (`Home`, `Files`, `Transfer`, `Storage`, `More`) and route uniqueness
   - Permission summary truthfulness (never reports full access when All Files Access is denied)
@@ -31,8 +31,16 @@ gradle assembleDebug --no-daemon
   - Strict encrypted vault (`.ovault` / `OmniVault_Vault`) exclusion from RecentFiles
   - Saved search normalization
   - Room `MIGRATION_1_2` SQL table & composite-key checks
+- `app/src/test/java/com/omnivault/explorer/Phase4FileToolsTest.kt`:
+  - TAR.GZ round-trip create, inspect, and extract with nested folders & Unicode filenames
+  - Tar-Slip path traversal rejection (`../../evil.txt`, absolute path confinement, null bytes)
+  - Single-file GZIP round-trip compression & decompression
+  - Corrupt & missing archive error handling
+  - RFC-4180 CSV parsing (quoted commas, escaped quotes, CRLF)
+  - JSON validation, pretty-print, minify, and invalid/trailing input rejection
+  - Markdown block parser (headings, bullets, quotes, code blocks, divider, paragraphs)
 
-## Planned Test Suites (Phases 2–9)
+## Planned Test Suites (Phases 5–9)
 - Room DAO migration & CRUD instrumentation tests
 - `StorageProvider` local/SAF/MediaStore contract tests
 - File conflict handling & streaming large-file copy/move tests

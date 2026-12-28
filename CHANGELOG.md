@@ -1,5 +1,13 @@
 # Changelog
 
+## v4.3.0-phase4 (2026-12-28) — Master Spec Phase 4: File Tools Suite
+- Added pure-Kotlin POSIX ustar TAR & GZIP engine (`TarGzipManager.kt`) with inspect, extract, `.tar.gz` creation, single-file `.gz` compression, Tar-Slip path-traversal protection, and entry/size bomb limits (`10,000` entries, `2 GB` cap).
+- Added pure-Kotlin structured document parsers (`DocumentParsers.kt`): RFC-4180 CSV parser, JSON validator/pretty-printer/minifier, and Markdown block parser.
+- Added native Android `PrintManager` helper (`PrintHelperUtils.kt`) for printing CSV, JSON, and Markdown documents directly.
+- Added edge-to-edge viewers (`StructuredViewers.kt`): `TarGzipBrowserDialog`, `CsvViewerDialog`, `JsonViewerDialog` (with Save formatted output), and `MarkdownViewerDialog` (Preview/Raw toggle).
+- Wired Phase 4 viewers, batch `TGZ` archive creation chip, and Room `RecentFiles` tracking into `FilesScreen.kt`.
+- Added 7 unit tests in `Phase4FileToolsTest.kt`.
+
 ## v4.2.0-phase3 (2026-12-28) — Master Spec Phase 3: Advanced Explorer
 - Upgraded Room `OmniVaultDatabase` to schema v2 (`exportSchema = true`) with non-destructive `MIGRATION_1_2` adding `collections` and `collection_items`, plus `FileTagDao` and `CollectionDao`.
 - Added Hilt `ExplorerOrganizationRepository` managing Collections (references without moving originals), normalized Tags, Room Favorites, vault-excluded Recent opens, and Saved Searches.

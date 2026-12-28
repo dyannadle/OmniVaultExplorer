@@ -52,8 +52,17 @@ Legend: `planned` | `in progress` | `implemented` | `tested` | `blocked`
 | Explorer & More Wiring | implemented | `FilesScreen.kt`, `MoreScreen.kt` | Header hub icon, batch `Tag`, Save Search button, auto Recent tracking |
 | Phase 3 Unit Tests | tested | `app/src/test/.../Phase3ExplorerOrgTest.kt` | Verified 5/5 passing via `gradle testDebugUnitTest` |
 
+## Phase 4 — File Tools Suite (Current Milestone)
+| Feature | Status | Key Files | Notes |
+|---|---|---|---|
+| Pure-Kotlin TAR / TAR.GZ / TGZ / GZIP Engine | implemented | `tools/TarGzipManager.kt` | POSIX ustar inspect/extract/create, Tar-Slip protection, 10k-entry & 2 GB bomb limits |
+| Structured Document Parsers | implemented | `tools/DocumentParsers.kt` | Pure-Kotlin RFC-4180 CSV parser, JSON validator/formatter/minifier, Markdown block parser |
+| Edge-to-Edge Structured Viewers & Batch `TGZ` | implemented | `ui/components/StructuredViewers.kt`, `ui/screens/FilesScreen.kt` | `TarGzipBrowserDialog`, `CsvViewerDialog`, `JsonViewerDialog`, `MarkdownViewerDialog`, Recent tracking |
+| Android Print Integration | implemented | `tools/PrintHelperUtils.kt` | Native `PrintManager` printing from CSV, JSON, and Markdown viewers |
+| Phase 4 Unit Tests | tested | `app/src/test/.../Phase4FileToolsTest.kt` | Verified 7/7 passing (23/23 total) via `gradle testDebugUnitTest` |
+
 ## Planned in Upcoming Phases
-- **Phase 4:** TAR/GZIP archives, Markdown/CSV/JSON formatted viewers, Audio background `MediaSession` service
+- **Phase 4 (Deferred):** Audio background `MediaSession` service (kept separate from document/archive tools)
 - **Phase 5:** Visual Storage Treemap, scan history, CSV/JSON report export
 - **Phase 6:** Android Keystore master key wrapping + `BiometricPrompt` lock screen + backup manifest SHA-256 verification
 - **Phase 7:** WebDAV provider, OAuth Cloud adapters (Google Drive / Dropbox / OneDrive), SSH host-key verification, Encrypted credential storage
