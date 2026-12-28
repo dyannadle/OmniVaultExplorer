@@ -255,20 +255,21 @@ class NetworkDiscoveryManager(private val context: Context) {
         val isPrivate = FileUtils.isPrivateLanIp(ip)
         val wifiNet = findWifiNetwork()
 
-        var pingOk = false
         var latency = -1L
         val t0 = System.currentTimeMillis()
-        try {
+        val pingOk = try {
             val proc = ProcessBuilder("/system/bin/ping", "-c", "1", "-W", "2", ip).redirectErrorStream(true).start()
             val out = proc.inputStream.bufferedReader().readText()
-            pingOk = proc.waitFor() == 0
-            if (pingOk) {
+            val ok = proc.waitFor() == 0
+            if (ok) {
                 val m = Regex("time=([0-9.]+)").find(out)
                 latency = m?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toLong() ?: (System.currentTimeMillis() - t0)
             }
+            ok
         } catch (_: Throwable) {
-            pingOk = runCatching { InetAddress.getByName(ip).isReachable(1500) }.getOrDefault(false)
-            if (pingOk) latency = System.currentTimeMillis() - t0
+            val ok = runCatching { InetAddress.getByName(ip).isReachable(1500) }.getOrDefault(false)
+            if (ok) latency = System.currentTimeMillis() - t0
+            ok
         }
 
         val portSpecs = listOf(

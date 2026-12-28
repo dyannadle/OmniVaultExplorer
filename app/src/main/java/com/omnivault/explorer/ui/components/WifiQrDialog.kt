@@ -39,8 +39,19 @@ fun WifiQrDialog(onDismiss: () -> Unit) {
     val tvState by TvServerService.state.collectAsState()
     val detectedSsid = remember {
         runCatching {
-            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-            wm?.connectionInfo?.ssid?.trim('"')?.takeIf { it.isNotBlank() && it != "<unknown ssid>" } ?: ""
+            val fromCaps = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                val net = cm?.activeNetwork
+                val info = net?.let { cm.getNetworkCapabilities(it)?.transportInfo as? android.net.wifi.WifiInfo }
+                info?.ssid?.trim('"')?.takeIf { it.isNotBlank() && it != "<unknown ssid>" }
+            } else null
+            if (!fromCaps.isNullOrBlank()) fromCaps
+            else {
+                @Suppress("DEPRECATION")
+                val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                @Suppress("DEPRECATION")
+                wm?.connectionInfo?.ssid?.trim('"')?.takeIf { it.isNotBlank() && it != "<unknown ssid>" } ?: ""
+            }
         }.getOrDefault("")
     }
 

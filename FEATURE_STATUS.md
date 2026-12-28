@@ -98,7 +98,16 @@ Legend: `planned` | `in progress` | `implemented` | `tested` | `blocked`
 | AI & Automation UI Hub | implemented | `ui/components/AiAutomationTab.kt`, `ToolsScreen.kt`, `MoreScreen.kt` | Smart Search, Doc AI & Tags (Room integration), Automation Builder + presets |
 | Phase 8 Unit Tests | tested | `app/src/test/.../Phase8AiAutomationTest.kt` | Verified 6/6 passing (45/45 total) via `gradle testDebugUnitTest` |
 
+## Phase 9 — Polish & Optimization (Current Milestone — Release Candidate)
+| Feature | Status | Key Files | Notes |
+|---|---|---|---|
+| Warning & Deprecation Cleanup | implemented | `FilesScreen.kt`, `FileDialogs.kt`, `NetworkCastDialogs.kt`, `WifiQrDialog.kt`, `ToolsScreen.kt`, `NetworkDiscoveryManager.kt` | AutoMirrored icons, modern `ConnectivityManager` SSID lookup, `AppPowerDialog` privilege badge |
+| Hardened Rolling Crash Handler | implemented | `core/CrashReportStore.kt`, `OmniVaultApp.kt`, `ToolsScreen.kt` | Secret redaction (`password=`, `token=`, `pin=`, `Bearer`), 8 KB cap, latest 5 entries |
+| Cloud Auto-Backup Disabled (`allowBackup=false`) | implemented | `AndroidManifest.xml`, `SECURITY_REVIEW.md` | Prevents off-device backup of Keystore-bound encrypted prefs |
+| Responsive & Accessibility Constants | implemented | `core/ResponsiveLayout.kt` | `COMPACT`/`MEDIUM`/`EXPANDED` breakpoints, 2/3/4 columns, `48dp` min touch target |
+| Security & Performance Audit Doc | implemented | `SECURITY_REVIEW.md` | Complete audit table, bounded I/O review, honest limitations |
+| Phase 9 Unit Tests | tested | `app/src/test/.../Phase9PolishTest.kt` | Verified 4/4 passing (49/49 total) via `gradle testDebugUnitTest` |
+
 ## Planned in Upcoming Phases
 - **Phase 4 (Deferred):** Audio background `MediaSession` service (kept separate from document/archive tools)
-- **Phase 9:** Accessibility audit, responsive polish, performance/memory review, crash-handling & Android compatibility check
-- **Phase 10:** Play listing prep, privacy policy, final release hardening & signing
+- **Phase 10:** Production release signing keystore, Play listing prep, final privacy policy & rollout plan

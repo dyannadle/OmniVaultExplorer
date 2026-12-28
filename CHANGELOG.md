@@ -1,5 +1,12 @@
 # Changelog
 
+## v4.8.0-phase9-rc1 (2026-12-28) — Master Spec Phase 9: Polish & Optimization (Release Candidate)
+- **Security Hardening:** Set `android:allowBackup="false"` and `android:fullBackupContent="false"` in `AndroidManifest.xml` to protect Keystore-bound encrypted prefs; published full `SECURITY_REVIEW.md`.
+- **Hardened Crash Diagnostics (`CrashReportStore.kt`):** Scrubs sensitive parameters (`password=`, `token=`, `pin=`, `Bearer`), caps traces at 8 KB, keeps rolling 5-entry history, and surfaces Compatibility & Diagnostics summary in `DeviceInfoTab`.
+- **Android Compatibility & Warning Cleanup:** Replaced deprecated Material icons with `AutoMirrored` variants across `FilesScreen`, `FileDialogs`, and `NetworkCastDialogs`; upgraded `WifiQrDialog` to Android 10+ `ConnectivityManager` `WifiInfo` with API 26–28 fallback; displayed active privilege badge inside `AppPowerDialog`; cleaned `NetworkDiscoveryManager` and `Phase4FileToolsTest` warnings.
+- **Responsive & Accessibility Helpers (`ResponsiveLayout.kt`):** `COMPACT`/`MEDIUM`/`EXPANDED` breakpoints, adaptive 2/3/4 column math, `48dp` min touch target constant, and bounded I/O budget constants.
+- Added 4 unit tests in `Phase9PolishTest.kt`.
+
 ## v4.7.0-phase8 (2026-12-28) — Master Spec Phase 8: AI & Automation
 - Added pluggable AI provider interface & pure-Kotlin `LocalOfflineAiProvider` (`AiAssistantEngine.kt`): 100% offline extractive document summaries, grounded Q&A excerpts (never hallucinates), keyword-based `#tag` suggestions, and clean filename normalization.
 - Added honest `AiProviderRegistry` status entries: On-Device Heuristic Assistant `READY_OFFLINE`; On-Device OCR `NOT_BUNDLED`; Cloud LLM `REQUIRES_API_KEY`; Self-Hosted Ollama `REQUIRES_ENDPOINT`.

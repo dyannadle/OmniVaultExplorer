@@ -917,9 +917,9 @@ private fun AppPowerDialog(
         onDismissRequest = onDismiss,
         containerColor = SurfaceCard,
         title = {
-            Column {
-                Text(app.appName, color = AccentCyan, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(app.packageName, fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = TextSecondary)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(app.appName, fontWeight = FontWeight.Bold, color = TextPrimary, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${app.packageName} • ${privilege.label}", fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = AccentCyan, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },
         text = {
@@ -1537,7 +1537,13 @@ private fun DeviceInfoTab() {
             }
         }
         item {
-            InfoCard("Diagnostics & Crash Log") {
+            val crashHistory = remember(crashLog) { app.readCrashHistory() }
+            InfoCard("Compatibility & Diagnostics (RC)") {
+                InfoRow("Scoped Storage Mode", if (Build.VERSION.SDK_INT >= 30) "API 30+ (MANAGE_EXTERNAL_STORAGE)" else "Legacy Storage")
+                InfoRow("Material You Dynamic Color", if (Build.VERSION.SDK_INT >= 31) "Supported (API 31+)" else "Static Palette")
+                InfoRow("Cloud Auto-Backup", "Disabled (Keystore-safe)")
+                InfoRow("Recorded Crashes (Rolling)", "${crashHistory.size} / ${com.omnivault.explorer.core.CrashReportStore.MAX_ENTRIES}")
+                HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(vertical = 2.dp))
                 if (crashLog == null) {
                     Text("No crashes recorded.", fontSize = 12.sp, color = AccentGreen)
                 } else {
@@ -1550,7 +1556,7 @@ private fun DeviceInfoTab() {
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = { FileUtils.copyToClipboard(context, "Crash Log", crashLog!!) }) { Text("Copy Log") }
-                        TextButton(onClick = { app.clearLastCrashLog(); crashLog = null }) { Text("Clear", color = AccentRose) }
+                        TextButton(onClick = { app.clearLastCrashLog(); crashLog = null }) { Text("Clear All", color = AccentRose) }
                     }
                 }
             }

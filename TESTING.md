@@ -65,8 +65,12 @@ gradle assembleDebug --no-daemon
   - Suggested `#tags` & clean filename normalization
   - Automation dry-run invariance & post-approval safe execution
   - Honest AI/OCR provider registry status check
+- `app/src/test/java/com/omnivault/explorer/Phase9PolishTest.kt`:
+  - Crash log secret redaction (`password=`, `token=`, `pin=`, `Bearer`) & 8 KB truncation
+  - Rolling 5-entry crash history retention
+  - Responsive layout breakpoints (`COMPACT`/`MEDIUM`/`EXPANDED`), grid columns, padding, & touch-target checks
 
-## Planned Test Suites (Phases 9–10)
+## Planned Test Suites (Phase 10 Release)
 - Room DAO migration & CRUD instrumentation tests
 - `StorageProvider` local/SAF/MediaStore contract tests
 - File conflict handling & streaming large-file copy/move tests

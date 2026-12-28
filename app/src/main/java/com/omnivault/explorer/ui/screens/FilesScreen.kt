@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
@@ -1111,7 +1112,7 @@ fun FilesScreen(
                             }
                         }
                         if (entry.name.endsWith(".md", ignoreCase = true)) {
-                            ActionRow(Icons.Default.Article, "Markdown Previewer", tint = AccentViolet) {
+                            ActionRow(Icons.AutoMirrored.Filled.Article, "Markdown Previewer", tint = AccentViolet) {
                                 actionEntry = null
                                 stageEntryForLocalAction(entry) { markdownViewTarget = it }
                             }

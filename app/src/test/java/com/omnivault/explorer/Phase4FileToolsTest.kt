@@ -22,7 +22,7 @@ class Phase4FileToolsTest {
     fun tarGzipRoundTripCreateInspectAndExtract() = runBlocking {
         val srcDir = tempFolder.newFolder("src_pack")
         val nestedDir = File(srcDir, "sub").apply { mkdirs() }
-        val fileA = File(srcDir, "notes.txt").apply { writeText("Hello Phase 4!") }
+        File(srcDir, "notes.txt").apply { writeText("Hello Phase 4!") }
         val fileB = File(nestedDir, "data.json").apply { writeText("""{"ok":true,"n":42}""") }
         val unicodeFile = File(srcDir, "résumé.txt").apply { writeText("café") }
 

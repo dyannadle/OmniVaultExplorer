@@ -12,6 +12,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -451,7 +454,11 @@ fun CastRemoteBar(
                         Icon(if (session.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "Play/Pause", tint = Color.White)
                     }
                     IconButton(onClick = onToggleMute, modifier = Modifier.size(34.dp)) {
-                        Icon(if (session.isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "Mute", tint = AccentAmber)
+                        Icon(
+                            if (session.isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                            "Mute",
+                            tint = AccentAmber
+                        )
                     }
                     IconButton(onClick = onStop, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Default.Stop, "Stop", tint = AccentRose)
@@ -472,7 +479,7 @@ fun CastRemoteBar(
             }
             if (session.device?.renderingControlUrl != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.VolumeDown, null, tint = TextSecondary, modifier = Modifier.size(16.dp))
+                    Icon(Icons.AutoMirrored.Filled.VolumeDown, "Volume", tint = TextSecondary, modifier = Modifier.size(16.dp))
                     Slider(
                         value = session.volume.toFloat(),
                         onValueChange = { onVolChange(it.toInt()) },

@@ -13,8 +13,8 @@ android {
         applicationId = "com.omnivault.explorer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "4.7.0-phase8"
+        versionCode = 18
+        versionName = "4.8.0-phase9-rc1"
 
         vectorDrawables {
             useSupportLibrary = true

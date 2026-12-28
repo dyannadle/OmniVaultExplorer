@@ -1,4 +1,4 @@
-# OmniVault Explorer / File Manager Pro (v4.7.0-phase8)
+# OmniVault Explorer / File Manager Pro (v4.8.0-phase9-rc1)
 
 Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Hilt**, **Room**, **DataStore**, **Navigation Compose**, and **WorkManager**.
 
@@ -7,8 +7,16 @@ Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Comp
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** — Package layers, DI flow, and design decisions
 - **[PERMISSIONS.md](PERMISSIONS.md)** — Android-version behavior, fallbacks, and Play policy notes
 - **[SECURITY.md](SECURITY.md)** — Vault encryption, path traversal safety, and privacy boundaries
+- **[SECURITY_REVIEW.md](SECURITY_REVIEW.md)** — Phase 9 RC security, performance & compatibility audit
 - **[TESTING.md](TESTING.md)** — Test commands and current/planned coverage
 - **[CHANGELOG.md](CHANGELOG.md)** — Milestone history
+
+## What's New in Phase 9 (`v4.8.0-phase9-rc1` — Release Candidate)
+- **Security Hardening:** Disabled Android cloud auto-backup (`allowBackup="false"`, `fullBackupContent="false"`) to protect Keystore-bound encrypted prefs; published [SECURITY_REVIEW.md](SECURITY_REVIEW.md).
+- **Rolling Sanitized Crash Handler (`CrashReportStore.kt`):** Scrubs sensitive query/header values (`password=`, `token=`, `pin=`, `Bearer`), caps traces at 8 KB, keeps latest 5 entries, and shows compatibility diagnostics inside **Tools → Device & Net**.
+- **Android Compatibility & Warning Cleanup:** AutoMirrored icons across explorer/player/cast, modern Android 10+ `ConnectivityManager` Wi-Fi SSID lookup in `WifiQrDialog`, privilege badge in `AppPowerDialog`, and cleanup of discovery/test warnings.
+- **Responsive & Accessibility Helpers (`ResponsiveLayout.kt`):** `COMPACT`/`MEDIUM`/`EXPANDED` breakpoints, 2/3/4 column math, `48dp` min touch target, and bounded memory-budget constants.
+- **Phase 9 Unit Tests:** `Phase9PolishTest.kt` verifying crash redaction, rolling logs, and responsive layout rules.
 
 ## What's New in Phase 8 (`v4.7.0-phase8`)
 - **Natural-Language Local Search (`NaturalLanguageSearch.kt`):** Plain-English offline query parser & executor (`large videos over 50MB`, `PDFs from last 30 days in Download`, `APKs older than 14 days`).

@@ -85,17 +85,19 @@ class OmniVaultApp : Application() {
         _incomingRemotePlay.value = null
     }
 
+    fun readCrashHistory(): List<String> =
+        com.omnivault.explorer.core.CrashReportStore.readEntries(File(filesDir, "crash_history.log"))
+
     fun readLastCrashLog(): String? {
-        return try {
+        return readCrashHistory().firstOrNull() ?: runCatching {
             val f = File(filesDir, "last_crash.txt")
             if (f.exists() && f.length() > 0) f.readText() else null
-        } catch (_: Throwable) {
-            null
-        }
+        }.getOrNull()
     }
 
     fun clearLastCrashLog() {
         runCatching { File(filesDir, "last_crash.txt").delete() }
+        runCatching { File(filesDir, "crash_history.log").delete() }
     }
 
     private fun installCrashLogger() {
@@ -105,7 +107,16 @@ class OmniVaultApp : Application() {
                 val sw = StringWriter()
                 throwable.printStackTrace(PrintWriter(sw))
                 val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(Date())
-                File(filesDir, "last_crash.txt").writeText("[$stamp] Thread: ${thread.name}\n$sw")
+                val entry = com.omnivault.explorer.core.CrashReportStore.formatEntry(
+                    timestamp = stamp,
+                    versionName = BuildConfig.VERSION_NAME,
+                    versionCode = BuildConfig.VERSION_CODE,
+                    apiLevel = android.os.Build.VERSION.SDK_INT,
+                    threadName = thread.name,
+                    stackTrace = sw.toString()
+                )
+                com.omnivault.explorer.core.CrashReportStore.appendRolling(File(filesDir, "crash_history.log"), entry)
+                File(filesDir, "last_crash.txt").writeText(entry)
             } catch (_: Throwable) {
             }
             defaultHandler?.uncaughtException(thread, throwable)
