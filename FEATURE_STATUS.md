@@ -70,8 +70,16 @@ Legend: `planned` | `in progress` | `implemented` | `tested` | `blocked`
 | Room Schema v3 + `MIGRATION_2_3` | implemented | `core/database/*.kt`, `app/schemas/.../3.json` | Non-destructive migration adding `storage_scan_history` & `StorageScanDao` |
 | Phase 5 Unit Tests | tested | `app/src/test/.../Phase5StorageIntelTest.kt` | Verified 6/6 passing (29/29 total) via `gradle testDebugUnitTest` |
 
+## Phase 6 — Security & Backup (Current Milestone)
+| Feature | Status | Key Files | Notes |
+|---|---|---|---|
+| Hardened Vault Crypto (`OVAULT2` + `OVAULT1`) | implemented | `tools/VaultCrypto.kt`, `tools/FileVaultManager.kt` | 100k PBKDF2, atomic `.ovtmp` write, path sanitization, salted PIN hash + constant-time verify, rate limiter |
+| Android Keystore Master Key Wrapper | implemented | `tools/AndroidKeystoreVault.kt`, `tools/VaultSecurityStore.kt` | Wraps Vault PIN hash with hardware-backed AES-256-GCM when available |
+| `BiometricPrompt` & `FLAG_SECURE` Lock Gate | implemented | `tools/BiometricAuthHelper.kt`, `MainActivity.kt`, `ToolsScreen.kt` | `FragmentActivity` host, biometric availability diagnostics, auto-lock on leave, delete confirmation |
+| SHA-256 Backup Manifests, Verify & Restore | implemented | `tools/BackupManifestManager.kt`, `tools/FolderSyncManager.kt` | Atomic backups, `.omnivault_backup_manifest.json`, integrity checker, hash-verified safe restore |
+| Phase 6 Unit Tests | tested | `app/src/test/.../Phase6SecurityBackupTest.kt` | Verified 6/6 passing (35/35 total) via `gradle testDebugUnitTest` |
+
 ## Planned in Upcoming Phases
 - **Phase 4 (Deferred):** Audio background `MediaSession` service (kept separate from document/archive tools)
-- **Phase 6:** Android Keystore master key wrapping + `BiometricPrompt` lock screen + backup manifest SHA-256 verification
 - **Phase 7:** WebDAV provider, OAuth Cloud adapters (Google Drive / Dropbox / OneDrive), SSH host-key verification, Encrypted credential storage
 - **Phase 8:** On-device OCR, Natural-language local search parser, Automation rule builder with explicit confirmation workflow, optional pluggable AI provider

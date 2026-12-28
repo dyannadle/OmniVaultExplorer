@@ -6,7 +6,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.widget.Toast
-import androidx.activity.ComponentActivity
+import android.view.WindowManager
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -52,7 +53,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     @Inject lateinit var preferencesDataStore: PreferencesDataStore
     @Inject lateinit var permissionStatusManager: PermissionStatusManager
@@ -72,9 +73,18 @@ class MainActivity : ComponentActivity() {
             val app = OmniVaultApp.instance
             val themeMode by app.settingsStore.themeMode.collectAsState()
             val tvModeActive by app.settingsStore.tvModeActive.collectAsState()
+            val vaultSec by app.vaultSecurityStore.state.collectAsState()
             val userPrefs by preferencesDataStore.preferences.collectAsState(initial = null)
             val incomingRemotePlay by app.incomingRemotePlay.collectAsState()
             val scope = rememberCoroutineScope()
+
+            LaunchedEffect(vaultSec.flagSecureEnabled) {
+                if (vaultSec.flagSecureEnabled) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
 
             OmniVaultTheme(mode = themeMode) {
                 var toolsInitialTab by remember { mutableStateOf(0) }

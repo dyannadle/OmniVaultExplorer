@@ -46,8 +46,15 @@ gradle assembleDebug --no-daemon
   - CSV & JSON report exports round-tripped through Phase 4 `DocumentParsers`
   - Room `MIGRATION_2_3` SQL table check
   - Scan-over-scan storage delta calculation & compact formatting
+- `app/src/test/java/com/omnivault/explorer/Phase6SecurityBackupTest.kt`:
+  - `OVAULT2` AES-256-GCM round-trip, wrong-password clean failure, and short-password rejection
+  - Output filename path-traversal rejection & corrupt header handling
+  - Salted PBKDF2 PIN hashing uniqueness & constant-time verification
+  - Failed-attempt rate limiter (30s lock @ 5 fails, 120s lock @ 8+, reset on success)
+  - SHA-256 backup manifest serialize/parse & integrity detection (corrupted, missing, extra)
+  - Safe backup restore blocking tampered files & `../` traversal entries
 
-## Planned Test Suites (Phases 6–9)
+## Planned Test Suites (Phases 7–9)
 - Room DAO migration & CRUD instrumentation tests
 - `StorageProvider` local/SAF/MediaStore contract tests
 - File conflict handling & streaming large-file copy/move tests

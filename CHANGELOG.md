@@ -1,5 +1,14 @@
 # Changelog
 
+## v4.5.0-phase6 (2026-12-28) — Master Spec Phase 6: Security & Backup
+- Added pure-Kotlin `VaultCrypto.kt`: `OVAULT2` AES-256-GCM encryption (100k PBKDF2-HMAC-SHA256 iterations, atomic `.ovtmp` write), legacy `OVAULT1` compatibility, safe decrypt filename sanitization, salted PBKDF2 PIN hashing with constant-time `MessageDigest.isEqual` check, and failed-attempt rate limiter (30s after 5 failures, 120s after 8+).
+- Added `AndroidKeystoreVault.kt` hardware-backed AES-256-GCM master key wrapper and `VaultSecurityStore.kt` managing PIN hash, biometric toggle, `FLAG_SECURE` screen privacy, auto-lock on leave, and lockout persistence.
+- Added `androidx.biometric:biometric:1.1.0`, `USE_BIOMETRIC`, `FragmentActivity` host in `MainActivity.kt`, live `FLAG_SECURE` flag toggling, and `BiometricAuthHelper.kt` with honest sensor/enrollment diagnostics.
+- Upgraded `EncryptedVaultTab` (`ToolsScreen.kt`) with full Lock Gate UI, cooldown timer, security toggles, Keystore status indicator, and permanent delete confirmation.
+- Added pure-Kotlin `BackupManifestManager.kt`: SHA-256 backup manifest generation/parsing, integrity verification (verified/corrupted/missing/extra), and hash-verified safe restore with path-traversal protection.
+- Upgraded `FolderSyncStore` & `SyncAndThemeTab` with atomic writes, automatic `.omnivault_backup_manifest.json` generation, **Verify SHA-256** integrity dialog, and **Restore** confirmation dialog.
+- Added 6 unit tests in `Phase6SecurityBackupTest.kt`.
+
 ## v4.4.0-phase5 (2026-12-28) — Master Spec Phase 5: Storage Intelligence
 - Upgraded Room `OmniVaultDatabase` to schema v3 (`exportSchema = true`) with non-destructive `MIGRATION_2_3` adding `storage_scan_history` and `StorageScanDao`.
 - Added pure-Kotlin `StorageIntelligence.kt` engine: recursive binary-split Treemap layout calculator, prioritized cleanup recommendations (duplicates, old APKs, large files `>100 MB`, Downloads bloat, empty folders), scan-over-scan delta helpers, and RFC-4180 CSV + strict JSON report exporters.

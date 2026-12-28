@@ -1,4 +1,4 @@
-# OmniVault Explorer / File Manager Pro (v4.4.0-phase5)
+# OmniVault Explorer / File Manager Pro (v4.5.0-phase6)
 
 Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Hilt**, **Room**, **DataStore**, **Navigation Compose**, and **WorkManager**.
 
@@ -9,6 +9,12 @@ Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Comp
 - **[SECURITY.md](SECURITY.md)** — Vault encryption, path traversal safety, and privacy boundaries
 - **[TESTING.md](TESTING.md)** — Test commands and current/planned coverage
 - **[CHANGELOG.md](CHANGELOG.md)** — Milestone history
+
+## What's New in Phase 6 (`v4.5.0-phase6`)
+- **Hardened Encrypted Vault (`OVAULT2` + `OVAULT1`):** Upgraded `FileVaultManager` + pure-Kotlin `VaultCrypto.kt` with 100k-iteration PBKDF2-HMAC-SHA256, AES-256-GCM, atomic `.ovtmp` writes, and filename path-traversal protection.
+- **Android Keystore + PIN + `BiometricPrompt` Lock Gate:** `AndroidKeystoreVault.kt`, `VaultSecurityStore.kt`, and `BiometricAuthHelper.kt` protect the Vault with salted constant-time PIN verification, rate-limit cooldowns (30s/120s), biometric unlock, auto-lock on tab leave, and app-wide **`FLAG_SECURE`** screen privacy.
+- **SHA-256 Backup Manifests, Integrity Verification & Safe Restore:** `BackupManifestManager.kt` + upgraded `FolderSyncStore` write `.omnivault_backup_manifest.json` after every backup, support 1-tap **Verify SHA-256**, and provide hash-verified **Restore** with path-traversal guards.
+- **Phase 6 Unit Tests:** `Phase6SecurityBackupTest.kt` verifying crypto round-trips, PIN hashing, lockout logic, manifest integrity checks, and safe restore.
 
 ## What's New in Phase 5 (`v4.4.0-phase5`)
 - **Visual Storage Treemap (`StorageTreemapCard.kt`):** Interactive proportional treemap with **Folders / Types** toggle, tap-to-inspect size share, and 1-tap **Open** jump straight into any folder.

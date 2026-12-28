@@ -50,6 +50,8 @@ class OmniVaultApp : Application() {
         private set
     lateinit var clipboardHistoryStore: ClipboardHistoryStore
         private set
+    lateinit var vaultSecurityStore: com.omnivault.explorer.tools.VaultSecurityStore
+        private set
 
     private val _incomingRemotePlay = MutableStateFlow<RemotePlayRequest?>(null)
     val incomingRemotePlay: StateFlow<RemotePlayRequest?> = _incomingRemotePlay.asStateFlow()
@@ -62,6 +64,7 @@ class OmniVaultApp : Application() {
         networkSharesStore = NetworkSharesStore(this)
         folderSyncStore = FolderSyncStore(this)
         clipboardHistoryStore = ClipboardHistoryStore(this)
+        vaultSecurityStore = com.omnivault.explorer.tools.VaultSecurityStore(this)
         shizukuBridge = ShizukuBridge(this)
         shizukuBridge.register()
         storageRepository = StorageRepository(this, shizukuBridge)

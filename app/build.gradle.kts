@@ -13,8 +13,8 @@ android {
         applicationId = "com.omnivault.explorer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "4.4.0-phase5"
+        versionCode = 15
+        versionName = "4.5.0-phase6"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -87,6 +87,7 @@ dependencies {
     implementation(libs.androidx.documentfile)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.biometric)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

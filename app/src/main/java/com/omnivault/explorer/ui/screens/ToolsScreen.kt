@@ -1141,21 +1141,184 @@ private fun ShellConsoleTab() {
 @Composable
 private fun EncryptedVaultTab(onJumpToFolder: ((String) -> Unit)?) {
     val context = LocalContext.current
+    val app = OmniVaultApp.instance
+    val secStore = app.vaultSecurityStore
+    val sec by secStore.state.collectAsState()
     val scope = rememberCoroutineScope()
+
+    val bioStatus = remember { BiometricAuthHelper.availabilityStatus(context) }
+    val bioReady = remember { BiometricAuthHelper.canAuthenticate(context) }
+
     var files by remember { mutableStateOf(FileVaultManager.listEncryptedFiles()) }
     var decryptTarget by remember { mutableStateOf<File?>(null) }
+    var deleteTarget by remember { mutableStateOf<File?>(null) }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
 
+    var pinEntry by remember { mutableStateOf("") }
+    var lockMsg by remember { mutableStateOf<String?>(null) }
+    var showPinSetup by remember { mutableStateOf(false) }
+    var newPin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+
+    DisposableEffect(sec.autoLockOnLeave) {
+        onDispose {
+            if (sec.autoLockOnLeave) {
+                secStore.lockNow()
+            }
+        }
+    }
+
+    // Lock gate when PIN or biometric lock is enabled and vault is currently locked
+    if (sec.isLockActive && !sec.isUnlocked) {
+        val now = System.currentTimeMillis()
+        val lockedOut = sec.isLockedOut(now)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(BgDeep)
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(Icons.Default.Lock, null, tint = AccentViolet, modifier = Modifier.size(48.dp))
+            Spacer(Modifier.height(10.dp))
+            Text("Vault Locked", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Text(
+                if (sec.keystoreReady) "Protected by Android Keystore AES-256-GCM" else "Protected by salted PBKDF2 PIN",
+                fontSize = 11.sp,
+                color = AccentCyan
+            )
+            Spacer(Modifier.height(16.dp))
+
+            if (sec.hasPin) {
+                OutlinedTextField(
+                    value = pinEntry,
+                    onValueChange = { if (it.length <= 12 && it.all(Char::isDigit)) pinEntry = it },
+                    label = { Text("Enter Vault PIN (digits)") },
+                    singleLine = true,
+                    enabled = !lockedOut,
+                    modifier = Modifier.fillMaxWidth(0.85f)
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    enabled = !lockedOut && pinEntry.length >= 4,
+                    onClick = {
+                        secStore.unlockWithPin(pinEntry)
+                            .onSuccess {
+                                pinEntry = ""
+                                lockMsg = null
+                                files = FileVaultManager.listEncryptedFiles()
+                            }
+                            .onFailure { err ->
+                                pinEntry = ""
+                                lockMsg = err.message
+                            }
+                    },
+                    modifier = Modifier.fillMaxWidth(0.85f)
+                ) {
+                    Text(if (lockedOut) "Cooldown (${sec.remainingLockSec()}s)" else "Unlock with PIN")
+                }
+            }
+
+            if (sec.biometricEnabled) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    enabled = bioReady,
+                    onClick = {
+                        BiometricAuthHelper.promptUnlock(
+                            context = context,
+                            onSuccess = {
+                                secStore.markUnlockedByBiometric()
+                                lockMsg = null
+                                files = FileVaultManager.listEncryptedFiles()
+                            },
+                            onError = { lockMsg = it }
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(0.85f)
+                ) {
+                    Icon(Icons.Default.Fingerprint, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (bioReady) "Unlock with Biometric" else bioStatus, fontSize = 12.sp)
+                }
+            }
+
+            lockMsg?.let { msg ->
+                Spacer(Modifier.height(10.dp))
+                Text(msg, color = AccentRose, fontSize = 12.sp)
+            }
+        }
+        return
+    }
+
     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
+            InfoCard("Vault Security & Lock (Phase 6)") {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (sec.keystoreReady) "✓ Hardware Keystore Active" else "Software Keystore Fallback",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (sec.keystoreReady) AccentGreen else AccentAmber
+                    )
+                    if (sec.isLockActive) {
+                        TextButton(onClick = { secStore.lockNow() }) {
+                            Icon(Icons.Default.Lock, null, modifier = Modifier.size(14.dp), tint = AccentViolet)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Lock Now", fontSize = 11.sp, color = AccentViolet)
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        modifier = Modifier.weight(1f),
+                        onClick = { newPin = ""; confirmPin = ""; showPinSetup = true }
+                    ) {
+                        Text(if (sec.hasPin) "Change PIN" else "Set Vault PIN", fontSize = 11.sp)
+                    }
+                    if (sec.hasPin) {
+                        OutlinedButton(onClick = {
+                            secStore.clearPin()
+                            Toast.makeText(context, "Vault PIN removed", Toast.LENGTH_SHORT).show()
+                        }) { Text("Remove PIN", fontSize = 11.sp, color = AccentRose) }
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Biometric Unlock", fontSize = 12.sp, color = TextPrimary)
+                        Text(bioStatus, fontSize = 10.sp, color = if (bioReady) AccentGreen else TextSecondary)
+                    }
+                    Switch(
+                        checked = sec.biometricEnabled,
+                        enabled = bioReady || sec.biometricEnabled,
+                        onCheckedChange = { secStore.setBiometricEnabled(it) }
+                    )
+                }
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Screen Privacy (FLAG_SECURE)", fontSize = 12.sp, color = TextPrimary)
+                        Text("Blocks screenshots & screen recording app-wide", fontSize = 10.sp, color = TextSecondary)
+                    }
+                    Switch(checked = sec.flagSecureEnabled, onCheckedChange = { secStore.setFlagSecureEnabled(it) })
+                }
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Auto-Lock on Tab Leave", fontSize = 12.sp, color = TextPrimary)
+                        Text("Re-locks Vault whenever you switch away", fontSize = 10.sp, color = TextSecondary)
+                    }
+                    Switch(checked = sec.autoLockOnLeave, onCheckedChange = { secStore.setAutoLockOnLeave(it) })
+                }
+            }
+        }
+        item {
             com.omnivault.explorer.ui.components.CollapsibleGuideCard(
-                title = "AES-256-GCM File Vault",
+                title = "AES-256-GCM File Vault (OVAULT2)",
                 bullets = listOf(
-                    "Encrypt any private file" to "In the Files tab, tap any file → 'Encrypt (AES-256 Vault)'. It creates a password-locked .ovault file using PBKDF2-HMAC-SHA256 + AES-256-GCM.",
-                    "Decrypt anytime" to "Tap any .ovault file below and enter your password to restore the original file into Downloads."
+                    "Hardened encryption" to "New files use OVAULT2 (PBKDF2-HMAC-SHA256 100k iterations + AES-256-GCM + atomic temp write). Legacy OVAULT1 files remain 100% decryptable.",
+                    "Zero plaintext storage" to "Your Vault PIN is stored only as a salted PBKDF2 hash wrapped by Android Keystore when available. Failed attempts trigger automatic cooldown."
                 ),
-                initiallyExpanded = true,
+                initiallyExpanded = false,
                 accent = AccentViolet
             )
         }
@@ -1201,13 +1364,72 @@ private fun EncryptedVaultTab(onJumpToFolder: ((String) -> Unit)?) {
                         onClick = { password = ""; decryptTarget = f },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                     ) { Text("Decrypt", fontSize = 11.sp) }
-                    IconButton(onClick = {
-                        runCatching { f.delete() }
-                        files = FileVaultManager.listEncryptedFiles()
-                    }) { Icon(Icons.Default.DeleteOutline, "Delete", tint = AccentRose) }
+                    IconButton(onClick = { deleteTarget = f }) {
+                        Icon(Icons.Default.DeleteOutline, "Delete", tint = AccentRose)
+                    }
                 }
             }
         }
+    }
+
+    if (showPinSetup) {
+        AlertDialog(
+            onDismissRequest = { showPinSetup = false },
+            containerColor = SurfaceCard,
+            title = { Text(if (sec.hasPin) "Change Vault PIN" else "Set Vault PIN", color = AccentViolet, fontSize = 15.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newPin,
+                        onValueChange = { if (it.length <= 12 && it.all(Char::isDigit)) newPin = it },
+                        label = { Text("New PIN (4–12 digits)") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = confirmPin,
+                        onValueChange = { if (it.length <= 12 && it.all(Char::isDigit)) confirmPin = it },
+                        label = { Text("Confirm PIN") },
+                        singleLine = true
+                    )
+                }
+            },
+            dismissButton = { TextButton(onClick = { showPinSetup = false }) { Text("Cancel") } },
+            confirmButton = {
+                Button(
+                    enabled = newPin.length >= 4 && newPin == confirmPin,
+                    onClick = {
+                        secStore.setPin(newPin)
+                            .onSuccess {
+                                showPinSetup = false
+                                Toast.makeText(context, "Vault PIN saved securely", Toast.LENGTH_SHORT).show()
+                            }
+                            .onFailure {
+                                Toast.makeText(context, it.message ?: "Invalid PIN", Toast.LENGTH_SHORT).show()
+                            }
+                    }
+                ) { Text("Save PIN") }
+            }
+        )
+    }
+
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            containerColor = SurfaceCard,
+            title = { Text("Delete Encrypted File?", color = AccentRose, fontSize = 15.sp) },
+            text = { Text("Permanently remove '${target.name}'? Encrypted files cannot be recovered without another copy.", fontSize = 12.sp, color = TextSecondary) },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentRose),
+                    onClick = {
+                        runCatching { target.delete() }
+                        deleteTarget = null
+                        files = FileVaultManager.listEncryptedFiles()
+                    }
+                ) { Text("Delete") }
+            }
+        )
     }
 
     decryptTarget?.let { target ->
@@ -1385,6 +1607,8 @@ private fun SyncAndThemeTab() {
     var syncHours by remember { mutableStateOf(12L) }
     var syncDeleteMissing by remember { mutableStateOf(false) }
     var syncingId by remember { mutableStateOf<String?>(null) }
+    var integrityReport by remember { mutableStateOf<Pair<String, IntegrityReport>?>(null) }
+    var restoreConfirm by remember { mutableStateOf<SyncProfile?>(null) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1492,13 +1716,24 @@ private fun SyncAndThemeTab() {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(p.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = TextPrimary)
-                            Text("Every ${p.intervalHours}h • ${p.lastStatus}", fontSize = 11.sp, color = if (p.lastStatus.startsWith("OK")) AccentGreen else AccentAmber)
+                            Text(
+                                "Every ${p.intervalHours}h • ${p.lastStatus}",
+                                fontSize = 11.sp,
+                                color = when {
+                                    p.lastStatus.startsWith("OK") -> AccentGreen
+                                    p.lastStatus.startsWith("Error") -> AccentRose
+                                    else -> AccentAmber
+                                }
+                            )
                         }
                         Switch(checked = p.enabled, onCheckedChange = { app.folderSyncStore.toggleEnabled(p.id, it) })
                     }
                     Text("From: ${p.sourcePath}", fontSize = 10.sp, color = TextSecondary, maxLines = 1)
                     Text("To: ${p.destPath}", fontSize = 10.sp, color = TextSecondary, maxLines = 1)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Button(
                             enabled = syncingId != p.id,
                             onClick = {
@@ -1512,6 +1747,22 @@ private fun SyncAndThemeTab() {
                         ) {
                             Text(if (syncingId == p.id) "Syncing..." else "Sync Now", fontSize = 11.sp)
                         }
+                        OutlinedButton(
+                            enabled = syncingId != p.id,
+                            onClick = {
+                                scope.launch {
+                                    syncingId = p.id
+                                    app.folderSyncStore.verifyProfileIntegrity(p)
+                                        .onSuccess { rep -> integrityReport = p.name to rep }
+                                        .onFailure { Toast.makeText(context, it.message ?: "No manifest found", Toast.LENGTH_LONG).show() }
+                                    syncingId = null
+                                }
+                            }
+                        ) { Text("Verify SHA-256", fontSize = 11.sp) }
+                        OutlinedButton(
+                            enabled = syncingId != p.id,
+                            onClick = { restoreConfirm = p }
+                        ) { Text("Restore", fontSize = 11.sp, color = AccentCyan) }
                         OutlinedButton(onClick = { app.folderSyncStore.delete(p.id) }) {
                             Text("Delete", fontSize = 11.sp, color = AccentRose)
                         }
@@ -1519,6 +1770,64 @@ private fun SyncAndThemeTab() {
                 }
             }
         }
+    }
+
+    integrityReport?.let { (jobName, rep) ->
+        AlertDialog(
+            onDismissRequest = { integrityReport = null },
+            containerColor = SurfaceCard,
+            title = {
+                Text(
+                    if (rep.isHealthy) "Integrity Verified ✓" else "Integrity Issues Found",
+                    color = if (rep.isHealthy) AccentGreen else AccentRose,
+                    fontSize = 15.sp
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("$jobName: ${rep.summary}", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = TextPrimary)
+                    if (rep.corruptedFiles.isNotEmpty()) {
+                        Text("Corrupted (${rep.corruptedFiles.size}):\n${rep.corruptedFiles.take(8).joinToString("\n")}", fontSize = 11.sp, color = AccentRose)
+                    }
+                    if (rep.missingFiles.isNotEmpty()) {
+                        Text("Missing (${rep.missingFiles.size}):\n${rep.missingFiles.take(8).joinToString("\n")}", fontSize = 11.sp, color = AccentAmber)
+                    }
+                    if (rep.extraFiles.isNotEmpty()) {
+                        Text("Extra (${rep.extraFiles.size}):\n${rep.extraFiles.take(6).joinToString("\n")}", fontSize = 11.sp, color = TextSecondary)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { integrityReport = null }) { Text("Close") } }
+        )
+    }
+
+    restoreConfirm?.let { profile ->
+        AlertDialog(
+            onDismissRequest = { restoreConfirm = null },
+            containerColor = SurfaceCard,
+            title = { Text("Restore Backup?", color = AccentCyan, fontSize = 15.sp) },
+            text = {
+                Text(
+                    "Verify SHA-256 hashes from '${profile.name}' and restore verified files back into:\n${profile.sourcePath}\n\nCorrupted or missing files will be skipped safely.",
+                    fontSize = 12.sp,
+                    color = TextSecondary
+                )
+            },
+            dismissButton = { TextButton(onClick = { restoreConfirm = null }) { Text("Cancel") } },
+            confirmButton = {
+                Button(onClick = {
+                    val target = profile
+                    restoreConfirm = null
+                    scope.launch {
+                        syncingId = target.id
+                        app.folderSyncStore.restoreProfile(target)
+                            .onSuccess { rep -> Toast.makeText(context, rep.summary, Toast.LENGTH_LONG).show() }
+                            .onFailure { Toast.makeText(context, it.message ?: "Restore failed", Toast.LENGTH_LONG).show() }
+                        syncingId = null
+                    }
+                }) { Text("Verify & Restore") }
+            }
+        )
     }
 }
 

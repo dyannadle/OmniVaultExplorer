@@ -113,15 +113,18 @@ class FolderSyncStore(private val context: Context) {
         val srcDir = File(profile.sourcePath)
         val dstDir = File(profile.destPath)
         val updated = if (!srcDir.exists() || !srcDir.isDirectory) {
-            profile.copy(lastRunAt = System.currentTimeMillis(), lastStatus = "Source folder not found", lastFilesCopied = 0)
+            profile.copy(lastRunAt = System.currentTimeMillis(), lastStatus = "Error: Source folder not found", lastFilesCopied = 0)
         } else {
             runCatching {
                 dstDir.mkdirs()
                 var copied = 0
+                var failed = 0
                 var deleted = 0
                 val srcRelSet = mutableSetOf<String>()
                 srcDir.walkTopDown().forEach { f ->
-                    if (f.absolutePath.contains(".omnivault_trash")) return@forEach
+                    if (f.absolutePath.contains(".omnivault_trash") || f.name == BackupManifestManager.MANIFEST_FILE_NAME || f.name.endsWith(".ovtmp")) {
+                        return@forEach
+                    }
                     val rel = f.relativeTo(srcDir).path
                     if (rel.isEmpty()) return@forEach
                     srcRelSet.add(rel)
@@ -133,25 +136,37 @@ class FolderSyncStore(private val context: Context) {
                             target.length() != f.length() ||
                             f.lastModified() > target.lastModified() + 2000L
                         if (needsCopy) {
-                            target.parentFile?.mkdirs()
-                            f.copyTo(target, overwrite = true)
-                            target.setLastModified(f.lastModified())
-                            copied++
+                            runCatching {
+                                target.parentFile?.mkdirs()
+                                val tmp = File(target.parentFile, "${target.name}.ovtmp")
+                                f.copyTo(tmp, overwrite = true)
+                                if (target.exists()) target.delete()
+                                if (!tmp.renameTo(target)) {
+                                    tmp.copyTo(target, overwrite = true)
+                                    tmp.delete()
+                                }
+                                target.setLastModified(f.lastModified())
+                                copied++
+                            }.onFailure { failed++ }
                         }
                     }
                 }
                 if (profile.deleteMissing) {
                     dstDir.walkBottomUp().forEach { f ->
-                        if (f == dstDir) return@forEach
+                        if (f == dstDir || f.name == BackupManifestManager.MANIFEST_FILE_NAME) return@forEach
                         val rel = f.relativeTo(dstDir).path
                         if (rel !in srcRelSet) {
                             if (f.delete()) deleted++
                         }
                     }
                 }
+                val manifest = BackupManifestManager.buildManifest(profile.name, dstDir)
+                BackupManifestManager.writeManifest(dstDir, manifest)
                 val note = buildString {
-                    append("OK • $copied copied")
+                    if (failed == 0) append("OK • ") else append("Partial • ")
+                    append("$copied copied, ${manifest.fileCount} hashed")
                     if (deleted > 0) append(", $deleted pruned")
+                    if (failed > 0) append(", $failed failed")
                 }
                 profile.copy(lastRunAt = System.currentTimeMillis(), lastStatus = note, lastFilesCopied = copied)
             }.getOrElse { err ->
@@ -160,6 +175,28 @@ class FolderSyncStore(private val context: Context) {
         }
         save(updated)
         updated
+    }
+
+    suspend fun verifyProfileIntegrity(profile: SyncProfile): Result<IntegrityReport> = withContext(Dispatchers.IO) {
+        val dstDir = File(profile.destPath)
+        BackupManifestManager.readManifest(dstDir).map { manifest ->
+            val report = BackupManifestManager.verifyIntegrity(dstDir, manifest)
+            val statusPrefix = if (report.isHealthy) "OK • " else "Integrity • "
+            save(profile.copy(lastStatus = "$statusPrefix${report.summary}"))
+            report
+        }
+    }
+
+    suspend fun restoreProfile(
+        profile: SyncProfile,
+        restoreDestDir: File = File(profile.sourcePath)
+    ): Result<RestoreReport> = withContext(Dispatchers.IO) {
+        val dstDir = File(profile.destPath)
+        BackupManifestManager.readManifest(dstDir).map { manifest ->
+            val report = BackupManifestManager.restoreBackup(dstDir, restoreDestDir, manifest, verifyHashes = true)
+            save(profile.copy(lastStatus = "Restore • ${report.summary}"))
+            report
+        }
     }
 
     suspend fun runAllDue() = withContext(Dispatchers.IO) {
