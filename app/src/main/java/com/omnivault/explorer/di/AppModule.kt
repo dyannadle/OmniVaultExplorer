@@ -43,4 +43,11 @@ object AppModule {
 
     @Provides
     fun provideSavedSearchDao(db: OmniVaultDatabase): SavedSearchDao = db.savedSearchDao()
+
+    @Provides
+    @Singleton
+    fun provideFileOperationEngine(
+        operationHistoryDao: OperationHistoryDao
+    ): com.omnivault.explorer.domain.repository.FileOperationRepository =
+        com.omnivault.explorer.data.repositories.FileOperationEngine(operationHistoryDao)
 }

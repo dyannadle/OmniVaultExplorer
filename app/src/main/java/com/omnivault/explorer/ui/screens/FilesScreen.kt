@@ -132,6 +132,10 @@ fun FilesScreen(
     var zipBrowseTarget by remember { mutableStateOf<File?>(null) }
     var compressImageTarget by remember { mutableStateOf<File?>(null) }
     var organizeFolderTarget by remember { mutableStateOf<String?>(null) }
+    var showOperationQueue by remember { mutableStateOf(false) }
+    var pendingConflictPaste by remember { mutableStateOf<Triple<List<FileEntry>, Boolean, List<FileEntry>>?>(null) }
+    val activeOps by app.fileOperationEngine.activeOperations.collectAsState()
+    val opHistory by app.metadataDatabase.operationHistoryDao().observeHistory(30).collectAsState(initial = emptyList())
     var encryptTarget by remember { mutableStateOf<File?>(null) }
     var encryptPassword by remember { mutableStateOf("") }
     var encryptDeleteOrig by remember { mutableStateOf(false) }
@@ -309,6 +313,10 @@ fun FilesScreen(
                             }
                             IconButton(onClick = { dropFilesTarget = emptyList() }, modifier = Modifier.size(32.dp)) {
                                 Icon(Icons.Default.SwapHoriz, "OmniDrop LAN Transfer", tint = AccentAmber, modifier = Modifier.size(19.dp))
+                            }
+                            IconButton(onClick = { showOperationQueue = true }, modifier = Modifier.size(32.dp)) {
+                                val hasRunning = activeOps.any { it.status == com.omnivault.explorer.domain.model.OperationStatus.RUNNING }
+                                Icon(Icons.Default.SwapVert, "Operation Queue", tint = if (hasRunning) AccentGreen else TextSecondary, modifier = Modifier.size(19.dp))
                             }
                             IconButton(onClick = { showHelpGuide = true }, modifier = Modifier.size(32.dp)) {
                                 Icon(Icons.AutoMirrored.Filled.HelpOutline, "Help Guide", tint = AccentCyan, modifier = Modifier.size(19.dp))
@@ -820,17 +828,52 @@ fun FilesScreen(
                                     onClick = {
                                         val itemsToPaste = clipboardEntries
                                         val cut = clipboardIsCut
-                                        clipboardEntries = emptyList()
-                                        scope.launch {
-                                            isBusyMessage = "${if (cut) "Moving" else "Copying"} ${itemsToPaste.size} item(s)..."
-                                            var okCount = 0
-                                            itemsToPaste.forEach {
-                                                val ok = if (cut) repo.moveEntry(it, currentPath) else repo.copyEntry(it, currentPath)
-                                                if (ok) okCount++
+                                        val allLocal = itemsToPaste.all { it.source == FileSource.LOCAL } && !currentPath.contains("/Android/data") && !currentPath.contains("/Android/obb")
+                                        if (allLocal) {
+                                            val conflicts = itemsToPaste.filter { File(currentPath, it.name).exists() }
+                                            if (conflicts.isNotEmpty()) {
+                                                pendingConflictPaste = Triple(itemsToPaste, cut, conflicts)
+                                            } else {
+                                                clipboardEntries = emptyList()
+                                                showOperationQueue = true
+                                                scope.launch {
+                                                    val domain = itemsToPaste.map { e ->
+                                                        com.omnivault.explorer.domain.model.DomainFileEntry(
+                                                            id = e.path,
+                                                            name = e.name,
+                                                            uri = e.path,
+                                                            mimeType = if (e.isDirectory) null else FileUtils.getMimeType(e.name),
+                                                            size = if (e.isDirectory) null else e.size,
+                                                            isDirectory = e.isDirectory,
+                                                            modifiedAt = e.lastModified.takeIf { it > 0L },
+                                                            isHidden = e.isHidden,
+                                                            canRead = true,
+                                                            canWrite = true,
+                                                            providerType = com.omnivault.explorer.domain.model.StorageProviderType.LOCAL
+                                                        )
+                                                    }
+                                                    val res = if (cut) {
+                                                        app.fileOperationEngine.move(domain, currentPath, com.omnivault.explorer.domain.model.ConflictPolicy.KEEP_BOTH)
+                                                    } else {
+                                                        app.fileOperationEngine.copy(domain, currentPath, com.omnivault.explorer.domain.model.ConflictPolicy.KEEP_BOTH)
+                                                    }
+                                                    Toast.makeText(context, res.summary, Toast.LENGTH_SHORT).show()
+                                                    refreshTick++
+                                                }
                                             }
-                                            isBusyMessage = null
-                                            Toast.makeText(context, "${if (cut) "Moved" else "Copied"} $okCount/${itemsToPaste.size}", Toast.LENGTH_SHORT).show()
-                                            refreshTick++
+                                        } else {
+                                            clipboardEntries = emptyList()
+                                            scope.launch {
+                                                isBusyMessage = "${if (cut) "Moving" else "Copying"} ${itemsToPaste.size} item(s)..."
+                                                var okCount = 0
+                                                itemsToPaste.forEach {
+                                                    val ok = if (cut) repo.moveEntry(it, currentPath) else repo.copyEntry(it, currentPath)
+                                                    if (ok) okCount++
+                                                }
+                                                isBusyMessage = null
+                                                Toast.makeText(context, "${if (cut) "Moved" else "Copied"} $okCount/${itemsToPaste.size}", Toast.LENGTH_SHORT).show()
+                                                refreshTick++
+                                            }
                                         }
                                     }
                                 ) { Text("Paste") }
@@ -1234,6 +1277,52 @@ fun FilesScreen(
             folderPath = folder,
             onOrganized = { refreshTick++ },
             onDismiss = { organizeFolderTarget = null }
+        )
+    }
+    pendingConflictPaste?.let { (itemsToPaste, cut, conflicts) ->
+        val sample = conflicts.first()
+        val destSample = File(currentPath, sample.name)
+        FileConflictDialog(
+            conflictCount = conflicts.size,
+            sampleName = sample.name,
+            sourceSize = if (sample.isDirectory) null else sample.size,
+            destSize = if (destSample.isFile) destSample.length() else null,
+            onSelectPolicy = { policy ->
+                pendingConflictPaste = null
+                clipboardEntries = emptyList()
+                showOperationQueue = true
+                scope.launch {
+                    val domain = itemsToPaste.map { e ->
+                        com.omnivault.explorer.domain.model.DomainFileEntry(
+                            id = e.path,
+                            name = e.name,
+                            uri = e.path,
+                            mimeType = if (e.isDirectory) null else FileUtils.getMimeType(e.name),
+                            size = if (e.isDirectory) null else e.size,
+                            isDirectory = e.isDirectory,
+                            modifiedAt = e.lastModified.takeIf { it > 0L },
+                            isHidden = e.isHidden,
+                            canRead = true,
+                            canWrite = true,
+                            providerType = com.omnivault.explorer.domain.model.StorageProviderType.LOCAL
+                        )
+                    }
+                    val res = if (cut) app.fileOperationEngine.move(domain, currentPath, policy)
+                    else app.fileOperationEngine.copy(domain, currentPath, policy)
+                    Toast.makeText(context, res.summary, Toast.LENGTH_SHORT).show()
+                    refreshTick++
+                }
+            },
+            onDismiss = { pendingConflictPaste = null }
+        )
+    }
+    if (showOperationQueue) {
+        OperationQueueSheetDialog(
+            activeOps = activeOps,
+            history = opHistory,
+            onCancelOp = { app.fileOperationEngine.cancel(it) },
+            onDismissCompleted = { app.fileOperationEngine.dismissCompleted() },
+            onDismiss = { showOperationQueue = false }
         )
     }
     qrShareText?.let { txt ->

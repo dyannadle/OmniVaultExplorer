@@ -1,5 +1,12 @@
 # Changelog
 
+## v4.1.0-phase2 (2026-12-28) — Master Spec Phase 2: Core File Manager Engine
+- Added Clean Architecture domain contracts: `StorageModels.kt` and `StorageProvider.kt` / `FileOperationRepository.kt` with explicit capability flags.
+- Added `LocalStorageProvider`, `SafStorageProvider` (SD/USB/SAF trees), and read-only `MediaStoreProvider` (Images, Video, Audio).
+- Implemented shared streaming `FileOperationEngine` (64 KB buffered I/O, directory self-copy guard, free-space check, `REPLACE`/`SKIP`/`KEEP_BOTH` conflict policies, SHA-256 verification, safe move, cancellation, partial-success reporting, and Room `OperationHistory` persistence) bound via Hilt `AppModule`.
+- Added `FileConflictDialog` and edge-to-edge `OperationQueueSheetDialog` and wired local Paste copy/move inside `FilesScreen.kt` (preserving Shizuku `Android/data` fallback).
+- Added 6 new unit tests in `Phase2FileEngineTest.kt`.
+
 ## v4.0.0-phase1 (2026-12-28) — Master Spec Phase 1: Foundation
 - Added Gradle version catalog (`gradle/libs.versions.toml`) with Kotlin 1.9.24, AGP 8.5.2, KSP, Hilt 2.51.1, Room 2.6.1, DataStore 1.1.1, Navigation Compose 2.7.7, Coil 2.6.0, and JUnit 4.13.2.
 - Enabled `@HiltAndroidApp`, `@AndroidEntryPoint`, and Hilt `AppModule` providing `OmniVaultDatabase` and DAOs.

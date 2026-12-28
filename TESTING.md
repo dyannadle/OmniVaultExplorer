@@ -18,6 +18,13 @@ gradle assembleDebug --no-daemon
   - Private LAN & Tailscale (`100.64.0.0/10`) vs public IP classification
   - Unicode & case-insensitive file type classification
   - SHA-256 hashing & line-by-line text diff correctness
+- `app/src/test/java/com/omnivault/explorer/Phase2FileEngineTest.kt`:
+  - Streaming copy with Unicode & emoji filenames and SHA-256 verification
+  - Conflict policies: `SKIP`, `KEEP_BOTH`, and `REPLACE`
+  - Directory self-copy / descendant nesting rejection
+  - Partial failure reporting & safe move (delete source only after copy succeeds)
+  - `LocalStorageProvider` hidden-file filtering and `../` path-escape rejection
+  - Streaming `sha256File` known-digest verification
 
 ## Planned Test Suites (Phases 2–9)
 - Room DAO migration & CRUD instrumentation tests

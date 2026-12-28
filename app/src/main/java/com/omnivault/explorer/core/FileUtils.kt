@@ -73,7 +73,7 @@ object FileUtils {
             "apk" -> "application/vnd.android.package-archive"
             "json" -> "application/json"
             "txt", "log", "md", "xml", "kt", "java", "py", "js", "html", "css", "csv", "ini", "conf", "prop", "sh" -> "text/plain"
-            else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+            else -> runCatching { MimeTypeMap.getSingleton()?.getMimeTypeFromExtension(ext) }.getOrNull() ?: "application/octet-stream"
         }
     }
 

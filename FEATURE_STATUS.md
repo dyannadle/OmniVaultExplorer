@@ -34,8 +34,16 @@ Legend: `planned` | `in progress` | `implemented` | `tested` | `blocked`
 | Network Hub (LAN Scanner, WoL, Clipboard History) | implemented | Phase 7 | `ui/components/NetworkHubTab.kt` |
 | Dedicated Android TV Leanback UI Mode | implemented | Phase 9 | `ui/screens/TvLeanbackScreen.kt`, `res/drawable/tv_banner.xml` |
 
+## Phase 2 — Core File Manager Engine (Current Milestone)
+| Feature | Status | Key Files | Notes |
+|---|---|---|---|
+| `StorageProvider` & `FileOperationRepository` Interfaces | implemented | `domain/model/StorageModels.kt`, `domain/repository/StorageProvider.kt` | Explicit capability flags & sealed `StorageResult` |
+| `LocalStorageProvider`, `SafStorageProvider`, `MediaStoreProvider` | implemented | `data/providers/*.kt` | Real `File`, `DocumentFile`/SAF, and `MediaStore` adapters |
+| Streaming `FileOperationEngine` (64 KB buffer) | implemented | `data/repositories/FileOperationEngine.kt` | Copy/move/delete, self-copy guard, free-space check, SHA-256 verification, partial-success reporting, cancellation |
+| Conflict Policy Dialog & Operation Queue Sheet | implemented | `ui/components/FileOperationDialogs.kt`, `ui/screens/FilesScreen.kt` | Keep Both / Replace / Skip / Cancel + live Room `OperationHistory` |
+| Phase 2 Unit Tests | tested | `app/src/test/.../Phase2FileEngineTest.kt` | Verified 6/6 passing via `gradle testDebugUnitTest` |
+
 ## Planned in Upcoming Phases
-- **Phase 2:** Formal `StorageProvider` interface + `SafStorageProvider` + `MediaStoreProvider` + conflict policy dialog + streaming operation engine queue backed by Room `OperationHistory`
 - **Phase 3:** Full Collections, Tags UI, Room-backed Favorites & Recent tracking from Explorer opens
 - **Phase 4:** TAR/GZIP archives, Markdown/CSV/JSON formatted viewers, Audio background `MediaSession` service
 - **Phase 5:** Visual Storage Treemap, scan history, CSV/JSON report export
