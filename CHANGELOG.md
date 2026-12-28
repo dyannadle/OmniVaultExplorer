@@ -1,5 +1,13 @@
 # Changelog
 
+## v4.4.0-phase5 (2026-12-28) — Master Spec Phase 5: Storage Intelligence
+- Upgraded Room `OmniVaultDatabase` to schema v3 (`exportSchema = true`) with non-destructive `MIGRATION_2_3` adding `storage_scan_history` and `StorageScanDao`.
+- Added pure-Kotlin `StorageIntelligence.kt` engine: recursive binary-split Treemap layout calculator, prioritized cleanup recommendations (duplicates, old APKs, large files `>100 MB`, Downloads bloat, empty folders), scan-over-scan delta helpers, and RFC-4180 CSV + strict JSON report exporters.
+- Extended `StorageAnalysis` & `StorageAnalyzer.kt` with top-level folder aggregation, empty folder preview list, reclaimable duplicate bytes, scan duration, and recommendations.
+- Added interactive `StorageTreemapCard.kt` (Folders/Types toggle, tap-to-inspect size share, 1-tap Open Folder jump).
+- Upgraded `StorageAnalyzerTab` (`ToolsScreen.kt`) & `StorageHubScreen.kt` with live `StatFs` overview + delta badge, large-file size filter chips, CSV/JSON export to `Download/OmniVault_Reports/`, and persistent Room Scan History.
+- Added 6 unit tests in `Phase5StorageIntelTest.kt`.
+
 ## v4.3.0-phase4 (2026-12-28) — Master Spec Phase 4: File Tools Suite
 - Added pure-Kotlin POSIX ustar TAR & GZIP engine (`TarGzipManager.kt`) with inspect, extract, `.tar.gz` creation, single-file `.gz` compression, Tar-Slip path-traversal protection, and entry/size bomb limits (`10,000` entries, `2 GB` cap).
 - Added pure-Kotlin structured document parsers (`DocumentParsers.kt`): RFC-4180 CSV parser, JSON validator/pretty-printer/minifier, and Markdown block parser.

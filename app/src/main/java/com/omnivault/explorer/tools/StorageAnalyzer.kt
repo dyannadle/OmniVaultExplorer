@@ -15,6 +15,7 @@ object StorageAnalyzer {
 
     suspend fun analyze(rootPath: String = Environment.getExternalStorageDirectory().absolutePath): StorageAnalysis =
         withContext(Dispatchers.IO) {
+            val startMs = System.currentTimeMillis()
             var videoBytes = 0L; var videoCount = 0
             var imageBytes = 0L; var imageCount = 0
             var audioBytes = 0L; var audioCount = 0
@@ -26,8 +27,11 @@ object StorageAnalyzer {
 
             val allFiles = mutableListOf<FileEntry>()
             val bySize = mutableMapOf<Long, MutableList<FileEntry>>()
+            val folderTotals = mutableMapOf<String, Pair<Long, Int>>() // name -> (bytes, count)
+            val emptyFolders = mutableListOf<String>()
 
             val root = File(rootPath)
+            val normRoot = root.absolutePath.trimEnd('/', '\\')
             val queue = ArrayDeque<File>()
             queue.add(root)
             var visitedDirs = 0
@@ -39,6 +43,15 @@ object StorageAnalyzer {
                 } catch (_: Throwable) {
                     null
                 } ?: continue
+                if (children.isEmpty() && dir.absolutePath != root.absolutePath) {
+                    val abs = dir.absolutePath
+                    if (!abs.contains("/Android/data") && !abs.contains("/Android/obb") &&
+                        !abs.contains(".omnivault_trash") && !dir.name.startsWith(".")
+                    ) {
+                        emptyFolders.add(abs)
+                    }
+                    continue
+                }
                 for (f in children) {
                     val abs = f.absolutePath
                     if (f.isDirectory) {
@@ -59,6 +72,10 @@ object StorageAnalyzer {
                         source = FileSource.LOCAL
                     )
                     allFiles.add(entry)
+                    val topFolder = StorageIntelligence.topLevelFolderName(normRoot, abs)
+                    val prev = folderTotals[topFolder] ?: (0L to 0)
+                    folderTotals[topFolder] = (prev.first + len) to (prev.second + 1)
+
                     val ext = FileUtils.getExtension(f.name)
                     when {
                         isHidden -> { hiddenBytes += len; hiddenCount++ }
@@ -66,7 +83,7 @@ object StorageAnalyzer {
                         FileUtils.isImage(f.name) -> { imageBytes += len; imageCount++ }
                         FileUtils.isAudio(f.name) -> { audioBytes += len; audioCount++ }
                         ext == "apk" -> { apkBytes += len; apkCount++ }
-                        ext in setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz") -> { archiveBytes += len; archiveCount++ }
+                        ext in setOf("zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz") -> { archiveBytes += len; archiveCount++ }
                         ext in setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv", "json", "xml") -> { docBytes += len; docCount++ }
                         else -> { otherBytes += len; otherCount++ }
                     }
@@ -126,16 +143,40 @@ object StorageAnalyzer {
                 CategoryBreakdown("Other", otherBytes, otherCount, 0xFF94A3B8)
             ).filter { it.bytes > 0 || it.count > 0 }.sortedByDescending { it.bytes }
 
-            val totalBytes = allFiles.sumOf { it.size }
-            val largest = allFiles.sortedByDescending { it.size }.take(30)
+            val folders = folderTotals.entries
+                .sortedByDescending { it.value.first }
+                .take(12)
+                .mapIndexed { idx, (name, pair) ->
+                    val folderPath = if (name == "(Root files)" || name == "(Other)") normRoot else "$normRoot/$name"
+                    FolderUsage(
+                        name = name,
+                        path = folderPath,
+                        bytes = pair.first,
+                        fileCount = pair.second,
+                        colorHex = StorageIntelligence.FOLDER_PALETTE[idx % StorageIntelligence.FOLDER_PALETTE.size]
+                    )
+                }
 
-            StorageAnalysis(
+            val sortedDups = duplicates.sortedByDescending { it.sizeEach * (it.files.size - 1) }
+            val reclaimableBytes = sortedDups.sumOf { it.sizeEach * (it.files.size - 1).coerceAtLeast(0) }
+            val totalBytes = allFiles.sumOf { it.size }
+            val largest = allFiles.sortedByDescending { it.size }.take(40)
+            val nowMs = System.currentTimeMillis()
+            val baseAnalysis = StorageAnalysis(
                 totalScannedBytes = totalBytes,
                 totalFiles = allFiles.size,
                 categories = categories,
                 largestFiles = largest,
-                duplicates = duplicates.sortedByDescending { it.sizeEach * (it.files.size - 1) },
-                scannedAt = System.currentTimeMillis()
+                duplicates = sortedDups,
+                scannedAt = nowMs,
+                folders = folders,
+                emptyFolders = emptyFolders.sorted(),
+                reclaimableDuplicateBytes = reclaimableBytes,
+                durationMs = (nowMs - startMs).coerceAtLeast(0L),
+                rootPath = normRoot
+            )
+            baseAnalysis.copy(
+                recommendations = StorageIntelligence.buildCleanupRecommendations(baseAnalysis, nowMs)
             )
         }
 

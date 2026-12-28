@@ -81,3 +81,16 @@ data class CollectionItemEntity(
     val addedAt: Long
 )
 
+@Entity(tableName = "storage_scan_history")
+data class StorageScanHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val rootPath: String,
+    val totalScannedBytes: Long,
+    val totalFiles: Int,
+    val duplicateGroups: Int,
+    val reclaimableBytes: Long,
+    val emptyFolderCount: Int,
+    val topCategory: String,
+    val durationMs: Long,
+    val scannedAt: Long
+)

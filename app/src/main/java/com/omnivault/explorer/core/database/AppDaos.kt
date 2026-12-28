@@ -126,3 +126,14 @@ interface CollectionDao {
     suspend fun removeItem(collectionId: Long, fileUri: String)
 }
 
+@Dao
+interface StorageScanDao {
+    @Query("SELECT * FROM storage_scan_history ORDER BY scannedAt DESC LIMIT :limit")
+    fun observeHistory(limit: Int = 20): Flow<List<StorageScanHistoryEntity>>
+
+    @Insert
+    suspend fun insert(entry: StorageScanHistoryEntity)
+
+    @Query("DELETE FROM storage_scan_history")
+    suspend fun clearAll()
+}

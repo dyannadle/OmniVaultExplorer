@@ -74,7 +74,7 @@ fun ToolsScreen(
         }
 
         when (selectedTab) {
-            0 -> StorageAnalyzerTab()
+            0 -> StorageAnalyzerTab(onJumpToFolder = onJumpToFolder)
             1 -> SystemApkManagerTab(onJumpToFolder = onJumpToFolder)
             2 -> ShellConsoleTab()
             3 -> EncryptedVaultTab(onJumpToFolder = onJumpToFolder)
@@ -87,81 +87,181 @@ fun ToolsScreen(
 }
 
 @Composable
-private fun StorageAnalyzerTab() {
+private fun StorageAnalyzerTab(onJumpToFolder: ((String) -> Unit)? = null) {
     val context = LocalContext.current
-    val recovery = OmniVaultApp.instance.recoveryManager
+    val app = OmniVaultApp.instance
+    val recovery = app.recoveryManager
+    val scanDao = app.metadataDatabase.storageScanDao()
+    val scanHistory by scanDao.observeHistory(20).collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+
     var analysis by remember { mutableStateOf<StorageAnalysis?>(null) }
     var analyzing by remember { mutableStateOf(false) }
+    var cleaning by remember { mutableStateOf(false) }
+    var largeMinMb by remember { mutableStateOf(0) } // 0 = All, 10, 50, 100
+    var exportNotice by remember { mutableStateOf<String?>(null) }
 
-    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = SurfaceCard,
-                border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Storage Analyzer", fontWeight = FontWeight.Bold, color = TextPrimary)
-                        Text(
-                            analysis?.let { "${it.totalFiles} files • ${FileUtils.formatBytes(it.totalScannedBytes)}" }
-                                ?: "Breakdown, largest files & SHA-256 duplicates",
-                            fontSize = 12.sp,
-                            color = TextSecondary
-                        )
+    val deviceStats = remember {
+        runCatching {
+            val st = StatFs(Environment.getExternalStorageDirectory().absolutePath)
+            val total = st.totalBytes
+            val free = st.availableBytes
+            Triple(total, (total - free).coerceAtLeast(0L), free)
+        }.getOrNull()
+    }
+
+    suspend fun runScanAndRecord() {
+        analyzing = true
+        val res = StorageAnalyzer.analyze()
+        analysis = res
+        runCatching {
+            scanDao.insert(
+                com.omnivault.explorer.core.database.StorageScanHistoryEntity(
+                    rootPath = res.rootPath,
+                    totalScannedBytes = res.totalScannedBytes,
+                    totalFiles = res.totalFiles,
+                    duplicateGroups = res.duplicates.size,
+                    reclaimableBytes = res.reclaimableDuplicateBytes,
+                    emptyFolderCount = res.emptyFolders.size,
+                    topCategory = res.categories.firstOrNull()?.label ?: "None",
+                    durationMs = res.durationMs,
+                    scannedAt = res.scannedAt
+                )
+            )
+        }
+        analyzing = false
+    }
+
+    fun exportReport(format: String) {
+        val data = analysis ?: return
+        scope.launch {
+            val outResult = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val dir = File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        "OmniVault_Reports"
+                    ).apply { mkdirs() }
+                    val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US)
+                        .format(java.util.Date(data.scannedAt))
+                    val file = File(dir, "storage_report_$stamp.$format")
+                    val body = if (format == "csv") {
+                        StorageIntelligence.exportCsv(data)
+                    } else {
+                        StorageIntelligence.exportJson(data)
                     }
-                    Button(
-                        enabled = !analyzing,
-                        onClick = {
-                            scope.launch {
-                                analyzing = true
-                                analysis = StorageAnalyzer.analyze()
-                                analyzing = false
-                            }
-                        }
-                    ) {
-                        Text(if (analyzing) "Scanning..." else "Analyze")
-                    }
+                    file.writeText(body)
+                    file
                 }
             }
+            outResult.onSuccess { file ->
+                exportNotice = "Saved ${file.name} in Download/OmniVault_Reports/"
+                Toast.makeText(context, "Exported ${file.name}", Toast.LENGTH_LONG).show()
+            }.onFailure {
+                Toast.makeText(context, "Export failed: ${it.message}", Toast.LENGTH_LONG).show()
+            }
         }
+    }
 
+    val previousScan = remember(scanHistory, analysis) {
+        val cur = analysis
+        if (cur == null) scanHistory.firstOrNull()
+        else scanHistory.firstOrNull { it.scannedAt < cur.scannedAt }
+    }
+
+    val filteredLargest = remember(analysis, largeMinMb) {
+        val list = analysis?.largestFiles.orEmpty()
+        if (largeMinMb <= 0) list
+        else list.filter { it.size >= largeMinMb.toLong() * 1024L * 1024L }
+    }
+
+    val dateFmt = remember { java.text.SimpleDateFormat("dd MMM HH:mm", java.util.Locale.US) }
+
+    LazyColumn(
+        state = listState,
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Storage Overview Hero Card
         item {
-            var cleaning by remember { mutableStateOf(false) }
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = SurfaceCard,
                 border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Empty Folder Cleaner", fontWeight = FontWeight.Bold, color = TextPrimary)
-                        Text("Removes leftover empty directories across shared storage", fontSize = 11.sp, color = TextSecondary)
+                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Storage Intelligence", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextPrimary)
+                            val subtitle = analysis?.let {
+                                val delta = StorageIntelligence.computeStorageDeltaBytes(it.totalScannedBytes, previousScan?.totalScannedBytes)
+                                val deltaText = delta?.let { d -> " • Δ ${StorageIntelligence.formatDeltaCompact(d)}" } ?: ""
+                                "${it.totalFiles} files • ${FileUtils.formatBytes(it.totalScannedBytes)} • ${it.durationMs} ms$deltaText"
+                            } ?: "Treemap, folders, duplicates, recommendations & exports"
+                            Text(subtitle, fontSize = 11.sp, color = TextSecondary)
+                        }
+                        Button(enabled = !analyzing, onClick = { scope.launch { runScanAndRecord() } }) {
+                            Text(if (analyzing) "Scanning..." else "Analyze", fontSize = 12.sp)
+                        }
                     }
-                    OutlinedButton(
-                        enabled = !cleaning,
-                        onClick = {
-                            cleaning = true
-                            scope.launch {
-                                val count = StorageAnalyzer.cleanEmptyFolders()
-                                cleaning = false
-                                Toast.makeText(
-                                    context,
-                                    if (count > 0) "Cleaned $count empty folder(s)!" else "No empty folders found.",
-                                    Toast.LENGTH_LONG
-                                ).show()
+
+                    deviceStats?.let { (total, used, free) ->
+                        val frac = if (total > 0L) (used.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                        val barColor = when {
+                            frac >= 0.9f -> AccentRose
+                            frac >= 0.75f -> AccentAmber
+                            else -> AccentCyan
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Device: ${FileUtils.formatBytes(used)} / ${FileUtils.formatBytes(total)}", fontSize = 11.sp, color = TextPrimary)
+                                Text("${FileUtils.formatBytes(free)} free (${(frac * 100).toInt()}%)", fontSize = 11.sp, color = barColor, fontWeight = FontWeight.Bold)
+                            }
+                            Box(
+                                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp)).background(BgDeep)
+                            ) {
+                                Box(modifier = Modifier.fillMaxWidth(frac).fillMaxHeight().background(barColor, RoundedCornerShape(999.dp)))
                             }
                         }
-                    ) { Text(if (cleaning) "..." else "Clean") }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            enabled = !cleaning,
+                            onClick = {
+                                cleaning = true
+                                scope.launch {
+                                    val count = StorageAnalyzer.cleanEmptyFolders()
+                                    cleaning = false
+                                    Toast.makeText(
+                                        context,
+                                        if (count > 0) "Cleaned $count empty folder(s)!" else "No empty folders found.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    if (count > 0 && analysis != null) runScanAndRecord()
+                                }
+                            }
+                        ) {
+                            Text(if (cleaning) "Cleaning..." else "Clean Empty", fontSize = 11.sp)
+                        }
+                        OutlinedButton(enabled = analysis != null, onClick = { exportReport("csv") }) {
+                            Text("Export CSV", fontSize = 11.sp)
+                        }
+                        OutlinedButton(enabled = analysis != null, onClick = { exportReport("json") }) {
+                            Text("Export JSON", fontSize = 11.sp)
+                        }
+                    }
+
+                    exportNotice?.let { msg ->
+                        Text(msg, fontSize = 10.sp, color = AccentGreen)
+                    }
                 }
             }
         }
@@ -171,6 +271,90 @@ private fun StorageAnalyzerTab() {
         }
 
         analysis?.let { data ->
+            // Visual Storage Treemap
+            item {
+                com.omnivault.explorer.ui.components.StorageTreemapCard(
+                    analysis = data,
+                    onJumpToFolder = onJumpToFolder
+                )
+            }
+
+            // Cleanup Recommendations
+            if (data.recommendations.isNotEmpty()) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = SurfaceCard,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, AccentAmber.copy(alpha = 0.4f))
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Cleanup Recommendations", fontWeight = FontWeight.Bold, color = AccentAmber, fontSize = 14.sp)
+                            data.recommendations.forEach { rec ->
+                                val badgeColor = when (rec.severity) {
+                                    RecommendationSeverity.HIGH -> AccentRose
+                                    RecommendationSeverity.MEDIUM -> AccentAmber
+                                    RecommendationSeverity.INFO -> AccentCyan
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = BgDeep,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(Modifier.size(8.dp).clip(RoundedCornerShape(999.dp)).background(badgeColor))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(rec.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                                            Text(
+                                                buildString {
+                                                    append(rec.subtitle)
+                                                    if (rec.estimatedBytes > 0L) append(" (~${FileUtils.formatBytes(rec.estimatedBytes)})")
+                                                },
+                                                fontSize = 10.sp,
+                                                color = TextSecondary
+                                            )
+                                        }
+                                        TextButton(onClick = {
+                                            when (rec.actionType) {
+                                                CleanupActionType.CLEAN_EMPTY_FOLDERS -> {
+                                                    cleaning = true
+                                                    scope.launch {
+                                                        val removed = StorageAnalyzer.cleanEmptyFolders()
+                                                        cleaning = false
+                                                        Toast.makeText(context, "Cleaned $removed empty folder(s)", Toast.LENGTH_SHORT).show()
+                                                        runScanAndRecord()
+                                                    }
+                                                }
+                                                CleanupActionType.OPEN_FOLDER -> {
+                                                    val p = rec.targetPath
+                                                    if (!p.isNullOrBlank() && onJumpToFolder != null) onJumpToFolder(p)
+                                                }
+                                                CleanupActionType.REVIEW_DUPLICATES -> {
+                                                    val idx = 1 + 1 + 1 + 1 + (if (data.folders.isNotEmpty()) 1 else 0)
+                                                    scope.launch { listState.animateScrollToItem(idx) }
+                                                }
+                                                CleanupActionType.REVIEW_LARGE_FILES -> {
+                                                    largeMinMb = 100
+                                                    val dupCount = if (data.duplicates.isNotEmpty()) 1 + data.duplicates.size.coerceAtMost(25) else 0
+                                                    val idx = 1 + 1 + 1 + 1 + (if (data.folders.isNotEmpty()) 1 else 0) + dupCount
+                                                    scope.launch { listState.animateScrollToItem(idx) }
+                                                }
+                                            }
+                                        }) {
+                                            Text(rec.actionLabel, fontSize = 11.sp, color = AccentCyan)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Category Analysis
             item {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -178,13 +362,17 @@ private fun StorageAnalyzerTab() {
                     border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Usage by Category", fontWeight = FontWeight.Bold, color = AccentCyan)
+                        Text("Usage by Category", fontWeight = FontWeight.Bold, color = AccentCyan, fontSize = 14.sp)
                         data.categories.forEach { cat ->
                             val frac = if (data.totalScannedBytes > 0) (cat.bytes.toFloat() / data.totalScannedBytes).coerceIn(0f, 1f) else 0f
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text("${cat.label} (${cat.count})", fontSize = 13.sp, color = TextPrimary)
-                                    Text(FileUtils.formatBytes(cat.bytes), fontSize = 12.sp, color = TextSecondary)
+                                    Text(
+                                        "${FileUtils.formatBytes(cat.bytes)} (${(frac * 100).toInt()}%)",
+                                        fontSize = 12.sp,
+                                        color = TextSecondary
+                                    )
                                 }
                                 Box(
                                     modifier = Modifier
@@ -206,9 +394,59 @@ private fun StorageAnalyzerTab() {
                 }
             }
 
+            // Top Folders Analysis
+            if (data.folders.isNotEmpty()) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = SurfaceCard,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Top Folders (${data.folders.size})", fontWeight = FontWeight.Bold, color = AccentViolet, fontSize = 14.sp)
+                            data.folders.forEach { folder ->
+                                val frac = if (data.totalScannedBytes > 0L) (folder.bytes.toFloat() / data.totalScannedBytes).coerceIn(0f, 1f) else 0f
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(Color(folder.colorHex))
+                                    )
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("${folder.name} (${folder.fileCount})", fontSize = 12.sp, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("${FileUtils.formatBytes(folder.bytes)} • ${(frac * 100).toInt()}%", fontSize = 11.sp, color = TextSecondary)
+                                        }
+                                        Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)).background(BgDeep)) {
+                                            Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Color(folder.colorHex), RoundedCornerShape(999.dp)))
+                                        }
+                                    }
+                                    if (onJumpToFolder != null && folder.name != "(Root files)" && folder.name != "(Other)") {
+                                        TextButton(onClick = { onJumpToFolder(folder.path) }) {
+                                            Text("Open", fontSize = 11.sp, color = AccentCyan)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Duplicate Files
             if (data.duplicates.isNotEmpty()) {
                 item {
-                    Text("Duplicate Files (${data.duplicates.size} groups)", fontWeight = FontWeight.Bold, color = AccentAmber, fontSize = 15.sp)
+                    Text(
+                        "Duplicate Files (${data.duplicates.size} groups • ${FileUtils.formatBytes(data.reclaimableDuplicateBytes)} reclaimable)",
+                        fontWeight = FontWeight.Bold,
+                        color = AccentAmber,
+                        fontSize = 14.sp
+                    )
                 }
                 items(data.duplicates.take(25), key = { it.hash }) { group ->
                     Surface(
@@ -234,7 +472,7 @@ private fun StorageAnalyzerTab() {
                                             scope.launch {
                                                 val ok = recovery.moveToTrash(file)
                                                 Toast.makeText(context, if (ok) "Moved duplicate to Recycle Bin" else "Failed", Toast.LENGTH_SHORT).show()
-                                                analysis = StorageAnalyzer.analyze()
+                                                runScanAndRecord()
                                             }
                                         }) {
                                             Text("Trash", color = AccentRose, fontSize = 12.sp)
@@ -249,21 +487,105 @@ private fun StorageAnalyzerTab() {
                 }
             }
 
-            item { Text("Largest Files", fontWeight = FontWeight.Bold, color = AccentCyan, fontSize = 15.sp) }
-            items(data.largestFiles, key = { it.path }) { f ->
+            // Largest Files with filter chips
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Largest Files (${filteredLargest.size})", fontWeight = FontWeight.Bold, color = AccentCyan, fontSize = 14.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0 to "All", 10 to ">10 MB", 50 to ">50 MB", 100 to ">100 MB").forEach { (mb, label) ->
+                            FilterChip(
+                                selected = largeMinMb == mb,
+                                onClick = { largeMinMb = mb },
+                                label = { Text(label, fontSize = 10.sp) }
+                            )
+                        }
+                    }
+                }
+            }
+            items(filteredLargest, key = { it.path }) { f ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(SurfaceCard, RoundedCornerShape(12.dp))
                         .border(1.dp, BorderSubtle, RoundedCornerShape(12.dp))
                         .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(f.name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(f.path, color = TextSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(FileUtils.formatBytes(f.size), color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text(FileUtils.formatBytes(f.size), color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    TextButton(onClick = {
+                        scope.launch {
+                            val ok = recovery.moveToTrash(f)
+                            Toast.makeText(context, if (ok) "Moved to Recycle Bin" else "Failed", Toast.LENGTH_SHORT).show()
+                            if (ok) runScanAndRecord()
+                        }
+                    }) {
+                        Text("Trash", color = AccentRose, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+
+        // Scan History (Room persisted)
+        if (scanHistory.isNotEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = SurfaceCard,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Scan History (${scanHistory.size})", fontWeight = FontWeight.Bold, color = AccentGreen, fontSize = 14.sp)
+                            TextButton(onClick = { scope.launch { scanDao.clearAll() } }) {
+                                Text("Clear", fontSize = 11.sp, color = TextSecondary)
+                            }
+                        }
+                        scanHistory.take(8).forEachIndexed { idx, row ->
+                            val older = scanHistory.getOrNull(idx + 1)
+                            val delta = StorageIntelligence.computeStorageDeltaBytes(row.totalScannedBytes, older?.totalScannedBytes)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(BgDeep, RoundedCornerShape(10.dp))
+                                    .padding(10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "${dateFmt.format(java.util.Date(row.scannedAt))} • ${row.topCategory}",
+                                        fontSize = 12.sp,
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        "${row.totalFiles} files • ${row.duplicateGroups} dup groups • ${row.emptyFolderCount} empty",
+                                        fontSize = 10.sp,
+                                        color = TextSecondary
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(FileUtils.formatBytes(row.totalScannedBytes), fontSize = 11.sp, color = AccentCyan, fontWeight = FontWeight.Bold)
+                                    delta?.let {
+                                        Text(
+                                            StorageIntelligence.formatDeltaCompact(it),
+                                            fontSize = 10.sp,
+                                            color = if (it > 0L) AccentAmber else if (it < 0L) AccentGreen else TextSecondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

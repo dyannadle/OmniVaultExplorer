@@ -21,7 +21,7 @@ fun StorageHubScreen(onJumpToFolder: (String) -> Unit) {
     Column(modifier = Modifier.fillMaxSize().background(BgDeep)) {
         TabRow(selectedTabIndex = mode, containerColor = SurfaceCard, contentColor = AccentCyan) {
             Tab(selected = mode == 0, onClick = { mode = 0 }, text = { Text("Recovery & Trash", fontSize = 12.sp) })
-            Tab(selected = mode == 1, onClick = { mode = 1 }, text = { Text("Storage Analyzer & Tools", fontSize = 12.sp) })
+            Tab(selected = mode == 1, onClick = { mode = 1 }, text = { Text("Storage Intelligence", fontSize = 12.sp) })
         }
         Box(modifier = Modifier.weight(1f)) {
             if (mode == 0) RecoveryScreen()

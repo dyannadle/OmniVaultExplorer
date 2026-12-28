@@ -1,4 +1,4 @@
-# OmniVault Explorer / File Manager Pro (v4.3.0-phase4)
+# OmniVault Explorer / File Manager Pro (v4.4.0-phase5)
 
 Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Hilt**, **Room**, **DataStore**, **Navigation Compose**, and **WorkManager**.
 
@@ -9,6 +9,13 @@ Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Comp
 - **[SECURITY.md](SECURITY.md)** — Vault encryption, path traversal safety, and privacy boundaries
 - **[TESTING.md](TESTING.md)** — Test commands and current/planned coverage
 - **[CHANGELOG.md](CHANGELOG.md)** — Milestone history
+
+## What's New in Phase 5 (`v4.4.0-phase5`)
+- **Visual Storage Treemap (`StorageTreemapCard.kt`):** Interactive proportional treemap with **Folders / Types** toggle, tap-to-inspect size share, and 1-tap **Open** jump straight into any folder.
+- **Storage Intelligence Engine (`StorageIntelligence.kt`):** Top-level folder breakdown, removable empty folder preview, prioritized cleanup recommendations (duplicates, old APKs, `>100 MB` files, Downloads bloat, empty folders), and scan-over-scan delta tracking.
+- **Room Scan History (`MIGRATION_2_3`, schema v3):** Automatically records every scan (total bytes, file count, duplicate groups, reclaimable space, empty folders, duration) in `storage_scan_history`.
+- **CSV / JSON Report Export:** Saves RFC-4180 CSV & strict JSON storage reports to `Download/OmniVault_Reports/` (directly openable in Phase 4's CSV/JSON viewers).
+- **Phase 5 Unit Tests:** `Phase5StorageIntelTest.kt` verifying treemap geometry, recommendations, folder aggregation, CSV/JSON round-trips with Phase 4 parsers, `MIGRATION_2_3` SQL, and delta helpers.
 
 ## What's New in Phase 4 (`v4.3.0-phase4`)
 - **TAR / TAR.GZ / TGZ / GZIP Archive Engine (`TarGzipManager.kt`):** Pure-Kotlin POSIX ustar inspector, extractor, `.tar.gz` creator, and single-file `.gz` helper with **Tar-Slip path-traversal protection** and safety caps (`10,000` entries, `2 GB`).

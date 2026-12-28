@@ -136,7 +136,13 @@ data class StorageAnalysis(
     val categories: List<CategoryBreakdown>,
     val largestFiles: List<FileEntry>,
     val duplicates: List<DuplicateGroup>,
-    val scannedAt: Long
+    val scannedAt: Long,
+    val folders: List<com.omnivault.explorer.tools.FolderUsage> = emptyList(),
+    val emptyFolders: List<String> = emptyList(),
+    val recommendations: List<com.omnivault.explorer.tools.CleanupRecommendation> = emptyList(),
+    val reclaimableDuplicateBytes: Long = 0L,
+    val durationMs: Long = 0L,
+    val rootPath: String = ""
 )
 
 data class AppInfoEntry(

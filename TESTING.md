@@ -39,8 +39,15 @@ gradle assembleDebug --no-daemon
   - RFC-4180 CSV parsing (quoted commas, escaped quotes, CRLF)
   - JSON validation, pretty-print, minify, and invalid/trailing input rejection
   - Markdown block parser (headings, bullets, quotes, code blocks, divider, paragraphs)
+- `app/src/test/java/com/omnivault/explorer/Phase5StorageIntelTest.kt`:
+  - Binary-split Treemap layout area conservation, positive bounds, and empty/zero edge cases
+  - Cleanup recommendation engine (duplicates, old APKs, `>100 MB` files, Downloads bloat, empty folders)
+  - Real temp-dir folder aggregation & empty-folder detection
+  - CSV & JSON report exports round-tripped through Phase 4 `DocumentParsers`
+  - Room `MIGRATION_2_3` SQL table check
+  - Scan-over-scan storage delta calculation & compact formatting
 
-## Planned Test Suites (Phases 5–9)
+## Planned Test Suites (Phases 6–9)
 - Room DAO migration & CRUD instrumentation tests
 - `StorageProvider` local/SAF/MediaStore contract tests
 - File conflict handling & streaming large-file copy/move tests

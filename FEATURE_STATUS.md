@@ -61,9 +61,17 @@ Legend: `planned` | `in progress` | `implemented` | `tested` | `blocked`
 | Android Print Integration | implemented | `tools/PrintHelperUtils.kt` | Native `PrintManager` printing from CSV, JSON, and Markdown viewers |
 | Phase 4 Unit Tests | tested | `app/src/test/.../Phase4FileToolsTest.kt` | Verified 7/7 passing (23/23 total) via `gradle testDebugUnitTest` |
 
+## Phase 5 — Storage Intelligence (Current Milestone)
+| Feature | Status | Key Files | Notes |
+|---|---|---|---|
+| Pure-Kotlin Storage Intelligence Engine | implemented | `tools/StorageIntelligence.kt`, `tools/StorageAnalyzer.kt` | Folder breakdown, empty folder list, cleanup recommendations, delta calc, CSV/JSON exports |
+| Interactive Visual Storage Treemap | implemented | `ui/components/StorageTreemapCard.kt` | Binary-split layout, Folders/Types toggle, tap-to-inspect & jump to folder |
+| Upgraded Storage Intelligence Hub | implemented | `ui/screens/ToolsScreen.kt`, `feature/storage/StorageHubScreen.kt` | Device `StatFs` overview, large-file filter chips (`>10/50/100 MB`), CSV/JSON export to `Download/OmniVault_Reports/` |
+| Room Schema v3 + `MIGRATION_2_3` | implemented | `core/database/*.kt`, `app/schemas/.../3.json` | Non-destructive migration adding `storage_scan_history` & `StorageScanDao` |
+| Phase 5 Unit Tests | tested | `app/src/test/.../Phase5StorageIntelTest.kt` | Verified 6/6 passing (29/29 total) via `gradle testDebugUnitTest` |
+
 ## Planned in Upcoming Phases
 - **Phase 4 (Deferred):** Audio background `MediaSession` service (kept separate from document/archive tools)
-- **Phase 5:** Visual Storage Treemap, scan history, CSV/JSON report export
 - **Phase 6:** Android Keystore master key wrapping + `BiometricPrompt` lock screen + backup manifest SHA-256 verification
 - **Phase 7:** WebDAV provider, OAuth Cloud adapters (Google Drive / Dropbox / OneDrive), SSH host-key verification, Encrypted credential storage
 - **Phase 8:** On-device OCR, Natural-language local search parser, Automation rule builder with explicit confirmation workflow, optional pluggable AI provider

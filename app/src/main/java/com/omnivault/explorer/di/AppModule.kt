@@ -10,6 +10,7 @@ import com.omnivault.explorer.core.database.OmniVaultDatabase
 import com.omnivault.explorer.core.database.OperationHistoryDao
 import com.omnivault.explorer.core.database.RecentFileDao
 import com.omnivault.explorer.core.database.SavedSearchDao
+import com.omnivault.explorer.core.database.StorageScanDao
 import com.omnivault.explorer.data.repositories.FileOperationEngine
 import com.omnivault.explorer.domain.repository.FileOperationRepository
 import dagger.Module
@@ -31,7 +32,7 @@ object AppModule {
             OmniVaultDatabase::class.java,
             OmniVaultDatabase.DB_NAME
         )
-            .addMigrations(OmniVaultDatabase.MIGRATION_1_2)
+            .addMigrations(OmniVaultDatabase.MIGRATION_1_2, OmniVaultDatabase.MIGRATION_2_3)
             .build()
     }
 
@@ -55,6 +56,9 @@ object AppModule {
 
     @Provides
     fun provideCollectionDao(db: OmniVaultDatabase): CollectionDao = db.collectionDao()
+
+    @Provides
+    fun provideStorageScanDao(db: OmniVaultDatabase): StorageScanDao = db.storageScanDao()
 
     @Provides
     @Singleton
