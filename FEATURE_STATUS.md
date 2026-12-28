@@ -89,6 +89,16 @@ Legend: `planned` | `in progress` | `implemented` | `tested` | `blocked`
 | Cloud Provider Adapter Contracts | implemented | `network/clients/CloudProviderAdapter.kt` | WebDAV `READY`; Google Drive / Dropbox / OneDrive honestly marked `REQUIRES_OAUTH_CONFIG` |
 | Phase 7 Unit Tests | tested | `app/src/test/.../Phase7NetworkCloudTest.kt` | Verified 4/4 passing (39/39 total) via `gradle testDebugUnitTest` |
 
+## Phase 8 — AI & Automation (Current Milestone)
+| Feature | Status | Key Files | Notes |
+|---|---|---|---|
+| Pluggable AI Provider Interface & Offline Assistant | implemented | `tools/AiAssistantEngine.kt` | Extractive summaries, grounded Q&A excerpts, tag/name suggestions; honest OCR/cloud/Ollama status |
+| Natural-Language Local Search Parser & Executor | implemented | `tools/NaturalLanguageSearch.kt` | Parses types, size comparisons, date ranges, folder hints & keywords 100% offline |
+| Approval-First Automation Rules & Scheduler | implemented | `tools/AutomationRulesEngine.kt`, `OmniVaultApp.kt` | Dry-run preview + explicit approval dialog; WorkManager checks only refresh pending counts |
+| AI & Automation UI Hub | implemented | `ui/components/AiAutomationTab.kt`, `ToolsScreen.kt`, `MoreScreen.kt` | Smart Search, Doc AI & Tags (Room integration), Automation Builder + presets |
+| Phase 8 Unit Tests | tested | `app/src/test/.../Phase8AiAutomationTest.kt` | Verified 6/6 passing (45/45 total) via `gradle testDebugUnitTest` |
+
 ## Planned in Upcoming Phases
 - **Phase 4 (Deferred):** Audio background `MediaSession` service (kept separate from document/archive tools)
-- **Phase 8:** On-device OCR, Natural-language local search parser, Automation rule builder with explicit confirmation workflow, optional pluggable AI provider
+- **Phase 9:** Accessibility audit, responsive polish, performance/memory review, crash-handling & Android compatibility check
+- **Phase 10:** Play listing prep, privacy policy, final release hardening & signing

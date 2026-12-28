@@ -87,6 +87,9 @@ fun MoreScreen(
             MoreMenuRow("Backup & Sync", "Scheduled WorkManager folder backup jobs", Icons.Default.Sync, AccentCyan) { onOpenToolsTab(5) }
         }
         item {
+            MoreMenuRow("AI & Automation", "NL search, doc summary/Q&A, tag suggestions & approval rules", Icons.Default.AutoAwesome, AccentCyan) { onOpenToolsTab(8) }
+        }
+        item {
             MoreMenuRow("Utilities", "Notes→PDF, LAN Speed Test, Hash/Base64, Diff", Icons.Default.Build, AccentViolet) { onOpenToolsTab(6) }
         }
         item {

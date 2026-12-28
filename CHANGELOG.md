@@ -1,5 +1,13 @@
 # Changelog
 
+## v4.7.0-phase8 (2026-12-28) — Master Spec Phase 8: AI & Automation
+- Added pluggable AI provider interface & pure-Kotlin `LocalOfflineAiProvider` (`AiAssistantEngine.kt`): 100% offline extractive document summaries, grounded Q&A excerpts (never hallucinates), keyword-based `#tag` suggestions, and clean filename normalization.
+- Added honest `AiProviderRegistry` status entries: On-Device Heuristic Assistant `READY_OFFLINE`; On-Device OCR `NOT_BUNDLED`; Cloud LLM `REQUIRES_API_KEY`; Self-Hosted Ollama `REQUIRES_ENDPOINT`.
+- Added pure-Kotlin `NaturalLanguageSearch.kt` parser & matcher supporting media types, size constraints (`> 50MB`, `under 10mb`, `large`), date ranges (`today`, `last 7 days`, `older than 30 days`), folder hints (`in Download`), and keywords.
+- Added `AutomationRulesEngine.kt` with **mandatory dry-run preview & explicit approval workflow**, preset templates, atomic `.ovtmp` copy/move, and WorkManager preview-only scheduler (never moves/deletes unattended).
+- Added `AiAutomationTab.kt` wired into **Tools → AI & Auto** (Tab 8) and **More → AI & Automation** with 1-tap tag saving into Room.
+- Added 6 unit tests in `Phase8AiAutomationTest.kt`.
+
 ## v4.6.0-phase7 (2026-12-28) — Master Spec Phase 7: Network & Cloud
 - Upgraded `NetworkSharesStore` (`NetworkShareClient.kt`) to seal saved passwords with hardware-backed `AndroidKeystoreVault` AES-256-GCM (`encPassword`) and auto-migrate legacy plaintext entries.
 - Replaced SFTP `StrictHostKeyChecking=no` with **TOFU SHA-256 host-key pinning** (`SshHostKeyVerifier.kt`); changed host keys are blocked with a MITM alert until the user explicitly resets the pin.

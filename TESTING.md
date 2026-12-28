@@ -58,8 +58,15 @@ gradle assembleDebug --no-daemon
   - WebDAV URL builder (TLS/HTTP, custom ports, base paths, percent-encoding)
   - WebDAV `PROPFIND` XML parser (namespaces, folders/files, encoded hrefs, self-skip)
   - Honest Cloud provider adapter status registry
+- `app/src/test/java/com/omnivault/explorer/Phase8AiAutomationTest.kt`:
+  - Natural-language search parser (media types, sizes, date ranges, folder hints, keywords)
+  - NL search file matcher accuracy (size, age, folder, type filtering)
+  - Offline extractive document summarizer & grounded Q&A excerpts
+  - Suggested `#tags` & clean filename normalization
+  - Automation dry-run invariance & post-approval safe execution
+  - Honest AI/OCR provider registry status check
 
-## Planned Test Suites (Phases 8–9)
+## Planned Test Suites (Phases 9–10)
 - Room DAO migration & CRUD instrumentation tests
 - `StorageProvider` local/SAF/MediaStore contract tests
 - File conflict handling & streaming large-file copy/move tests

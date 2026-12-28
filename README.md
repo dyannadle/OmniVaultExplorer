@@ -1,14 +1,21 @@
-# OmniVault Explorer / File Manager Pro (v4.6.0-phase7)
+# OmniVault Explorer / File Manager Pro (v4.7.0-phase8)
 
 Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Hilt**, **Room**, **DataStore**, **Navigation Compose**, and **WorkManager**.
 
 ## Documentation
-- **[FEATURE_STATUS.md](FEATURE_STATUS.md)** — Honest tracker across Phases 1–9
+- **[FEATURE_STATUS.md](FEATURE_STATUS.md)** — Honest tracker across Phases 1–10
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** — Package layers, DI flow, and design decisions
 - **[PERMISSIONS.md](PERMISSIONS.md)** — Android-version behavior, fallbacks, and Play policy notes
 - **[SECURITY.md](SECURITY.md)** — Vault encryption, path traversal safety, and privacy boundaries
 - **[TESTING.md](TESTING.md)** — Test commands and current/planned coverage
 - **[CHANGELOG.md](CHANGELOG.md)** — Milestone history
+
+## What's New in Phase 8 (`v4.7.0-phase8`)
+- **Natural-Language Local Search (`NaturalLanguageSearch.kt`):** Plain-English offline query parser & executor (`large videos over 50MB`, `PDFs from last 30 days in Download`, `APKs older than 14 days`).
+- **Pluggable AI Interface & Offline Doc Assistant (`AiAssistantEngine.kt`):** Zero-network extractive document summaries, grounded Q&A excerpts, `#tag` & clean filename suggestions (1-tap save into Room), plus honest OCR / Cloud LLM / Ollama provider status cards.
+- **Approval-First Automation Rules (`AutomationRulesEngine.kt`):** Preset & custom rule builder with **mandatory dry-run preview + explicit approval dialog** and WorkManager preview-only scheduling (never moves/deletes files silently).
+- **UI Hub:** New **Tools → AI & Auto** tab and **More → AI & Automation** shortcut (`AiAutomationTab.kt`).
+- **Phase 8 Unit Tests:** `Phase8AiAutomationTest.kt` verifying NL search, offline AI summaries/Q&A, tags/names, dry-run/approve execution, and honest provider registry status.
 
 ## What's New in Phase 7 (`v4.6.0-phase7`)
 - **Keystore-Encrypted Share Credentials:** Saved SMB / FTP / SFTP / WebDAV passwords are encrypted with hardware-backed **Android Keystore AES-256-GCM** (`encPassword`), automatically migrating and scrubbing legacy plaintext values.

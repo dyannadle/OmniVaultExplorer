@@ -70,6 +70,7 @@ fun ToolsScreen(
                 Tab(selected = selectedTab == 5, onClick = { selectedTab = 5 }, text = { Text("Sync & Theme", fontSize = 12.sp) })
                 Tab(selected = selectedTab == 6, onClick = { selectedTab = 6 }, text = { Text("Utilities", fontSize = 12.sp) })
                 Tab(selected = selectedTab == 7, onClick = { selectedTab = 7 }, text = { Text("Network Hub", fontSize = 12.sp) })
+                Tab(selected = selectedTab == 8, onClick = { selectedTab = 8 }, text = { Text("AI & Auto", fontSize = 12.sp) })
             }
         }
 
@@ -82,6 +83,7 @@ fun ToolsScreen(
             5 -> SyncAndThemeTab()
             6 -> com.omnivault.explorer.ui.components.UtilitiesPowerTab()
             7 -> com.omnivault.explorer.ui.components.NetworkHubTab()
+            8 -> com.omnivault.explorer.ui.components.AiAutomationTab(onJumpToFolder = onJumpToFolder)
         }
     }
 }
