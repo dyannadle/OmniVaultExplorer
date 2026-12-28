@@ -1,5 +1,14 @@
 # Changelog
 
+## v4.6.0-phase7 (2026-12-28) — Master Spec Phase 7: Network & Cloud
+- Upgraded `NetworkSharesStore` (`NetworkShareClient.kt`) to seal saved passwords with hardware-backed `AndroidKeystoreVault` AES-256-GCM (`encPassword`) and auto-migrate legacy plaintext entries.
+- Replaced SFTP `StrictHostKeyChecking=no` with **TOFU SHA-256 host-key pinning** (`SshHostKeyVerifier.kt`); changed host keys are blocked with a MITM alert until the user explicitly resets the pin.
+- Added full **WebDAV** client (`WebDavClient.kt`: `PROPFIND` Depth:1, `GET`, `PUT`, `MKCOL`, `DELETE`, Basic Auth, atomic `.ovtmp` downloads, pure-Kotlin namespace-agnostic XML parser & URL builder).
+- Added `RemoteShareClient.testConnection(...)` measuring round-trip latency, item count, and SSH pin state.
+- Added honest `CloudProviderRegistry` (`CloudProviderAdapter.kt`): **WebDAV** marked `READY`; **Google Drive / Dropbox / OneDrive** marked `REQUIRES_OAUTH_CONFIG` (no fake cloud connections).
+- Upgraded `NetworkShareBrowserDialog.kt` with `WEBDAV` chip, HTTPS/TLS toggle, **Test Connection** buttons, SSH pin reset button, Keystore encryption badge, and Cloud Providers status card.
+- Added 4 unit tests in `Phase7NetworkCloudTest.kt`.
+
 ## v4.5.0-phase6 (2026-12-28) — Master Spec Phase 6: Security & Backup
 - Added pure-Kotlin `VaultCrypto.kt`: `OVAULT2` AES-256-GCM encryption (100k PBKDF2-HMAC-SHA256 iterations, atomic `.ovtmp` write), legacy `OVAULT1` compatibility, safe decrypt filename sanitization, salted PBKDF2 PIN hashing with constant-time `MessageDigest.isEqual` check, and failed-attempt rate limiter (30s after 5 failures, 120s after 8+).
 - Added `AndroidKeystoreVault.kt` hardware-backed AES-256-GCM master key wrapper and `VaultSecurityStore.kt` managing PIN hash, biometric toggle, `FLAG_SECURE` screen privacy, auto-lock on leave, and lockout persistence.

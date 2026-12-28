@@ -53,8 +53,13 @@ gradle assembleDebug --no-daemon
   - Failed-attempt rate limiter (30s lock @ 5 fails, 120s lock @ 8+, reset on success)
   - SHA-256 backup manifest serialize/parse & integrity detection (corrupted, missing, extra)
   - Safe backup restore blocking tampered files & `../` traversal entries
+- `app/src/test/java/com/omnivault/explorer/Phase7NetworkCloudTest.kt`:
+  - SSH TOFU SHA-256 host-key pinning (first-use trust, match, MITM rejection)
+  - WebDAV URL builder (TLS/HTTP, custom ports, base paths, percent-encoding)
+  - WebDAV `PROPFIND` XML parser (namespaces, folders/files, encoded hrefs, self-skip)
+  - Honest Cloud provider adapter status registry
 
-## Planned Test Suites (Phases 7–9)
+## Planned Test Suites (Phases 8–9)
 - Room DAO migration & CRUD instrumentation tests
 - `StorageProvider` local/SAF/MediaStore contract tests
 - File conflict handling & streaming large-file copy/move tests

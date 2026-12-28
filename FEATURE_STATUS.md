@@ -79,7 +79,16 @@ Legend: `planned` | `in progress` | `implemented` | `tested` | `blocked`
 | SHA-256 Backup Manifests, Verify & Restore | implemented | `tools/BackupManifestManager.kt`, `tools/FolderSyncManager.kt` | Atomic backups, `.omnivault_backup_manifest.json`, integrity checker, hash-verified safe restore |
 | Phase 6 Unit Tests | tested | `app/src/test/.../Phase6SecurityBackupTest.kt` | Verified 6/6 passing (35/35 total) via `gradle testDebugUnitTest` |
 
+## Phase 7 — Network & Cloud (Current Milestone)
+| Feature | Status | Key Files | Notes |
+|---|---|---|---|
+| Keystore-Encrypted Share Credentials | implemented | `network/clients/NetworkShareClient.kt` | AES-256-GCM `encPassword` via `AndroidKeystoreVault` + automatic legacy plaintext migration |
+| SFTP TOFU SHA-256 Host-Key Pinning | implemented | `network/clients/SshHostKeyVerifier.kt`, `NetworkShareClient.kt` | Replaces `StrictHostKeyChecking=no`; rejects changed keys until user resets pin |
+| WebDAV Client (HTTPS/HTTP) | implemented | `network/clients/WebDavClient.kt` | `PROPFIND`, `GET`, `PUT`, `MKCOL`, `DELETE`, Basic Auth, pure-Kotlin XML parser |
+| Connection Tester & Updated Share UI | implemented | `ui/components/NetworkShareBrowserDialog.kt` | Latency test, SSH pin reset, TLS toggle, credential encryption badge |
+| Cloud Provider Adapter Contracts | implemented | `network/clients/CloudProviderAdapter.kt` | WebDAV `READY`; Google Drive / Dropbox / OneDrive honestly marked `REQUIRES_OAUTH_CONFIG` |
+| Phase 7 Unit Tests | tested | `app/src/test/.../Phase7NetworkCloudTest.kt` | Verified 4/4 passing (39/39 total) via `gradle testDebugUnitTest` |
+
 ## Planned in Upcoming Phases
 - **Phase 4 (Deferred):** Audio background `MediaSession` service (kept separate from document/archive tools)
-- **Phase 7:** WebDAV provider, OAuth Cloud adapters (Google Drive / Dropbox / OneDrive), SSH host-key verification, Encrypted credential storage
 - **Phase 8:** On-device OCR, Natural-language local search parser, Automation rule builder with explicit confirmation workflow, optional pluggable AI provider

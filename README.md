@@ -1,4 +1,4 @@
-# OmniVault Explorer / File Manager Pro (v4.5.0-phase6)
+# OmniVault Explorer / File Manager Pro (v4.6.0-phase7)
 
 Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Hilt**, **Room**, **DataStore**, **Navigation Compose**, and **WorkManager**.
 
@@ -9,6 +9,13 @@ Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Comp
 - **[SECURITY.md](SECURITY.md)** — Vault encryption, path traversal safety, and privacy boundaries
 - **[TESTING.md](TESTING.md)** — Test commands and current/planned coverage
 - **[CHANGELOG.md](CHANGELOG.md)** — Milestone history
+
+## What's New in Phase 7 (`v4.6.0-phase7`)
+- **Keystore-Encrypted Share Credentials:** Saved SMB / FTP / SFTP / WebDAV passwords are encrypted with hardware-backed **Android Keystore AES-256-GCM** (`encPassword`), automatically migrating and scrubbing legacy plaintext values.
+- **SFTP TOFU SHA-256 Host-Key Pinning (`SshHostKeyVerifier.kt`):** Replaces blind trust-all SSH with Trust-On-First-Use SHA-256 fingerprint verification and MITM change rejection (with 1-tap **Reset Pin** on SFTP cards).
+- **WebDAV Provider (`WebDavClient.kt`):** Browse, download (atomic `.ovtmp`), upload, mkdir, and delete on Nextcloud, ownCloud, Synology, Apache, and local WebDAV servers over HTTPS/HTTP.
+- **Connection Testing & Honest Cloud Adapters:** Live latency **Test Connection** button across all protocols + `CloudProviderRegistry` (`WebDAV` Ready; `Google Drive / Dropbox / OneDrive` honestly labeled `OAuth Config Required`).
+- **Phase 7 Unit Tests:** `Phase7NetworkCloudTest.kt` verifying SSH pinning, WebDAV URLs, `PROPFIND` XML parsing, and adapter readiness.
 
 ## What's New in Phase 6 (`v4.5.0-phase6`)
 - **Hardened Encrypted Vault (`OVAULT2` + `OVAULT1`):** Upgraded `FileVaultManager` + pure-Kotlin `VaultCrypto.kt` with 100k-iteration PBKDF2-HMAC-SHA256, AES-256-GCM, atomic `.ovtmp` writes, and filename path-traversal protection.

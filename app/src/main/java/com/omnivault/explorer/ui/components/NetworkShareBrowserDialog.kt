@@ -65,12 +65,15 @@ fun NetworkShareBrowserDialog(
     var formUser by remember { mutableStateOf("") }
     var formPass by remember { mutableStateOf("") }
     var formAnon by remember { mutableStateOf(true) }
+    var formUseTls by remember { mutableStateOf(true) }
+    var testingBusy by remember { mutableStateOf(false) }
+    var testResultMsg by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
     val loadDir: (NetworkShareConfig, String) -> Unit = { cfg, path ->
         scope.launch {
             isLoading = true
             errorMsg = null
-            RemoteShareClient.list(cfg, path)
+            RemoteShareClient.list(cfg, path, store.sshHostKeyStore)
                 .onSuccess {
                     activeShare = cfg
                     currentPath = path
@@ -114,7 +117,7 @@ fun NetworkShareBrowserDialog(
                     }
                     Column(Modifier.weight(1f)) {
                         Text(
-                            activeShare?.let { "${it.name} (${it.protocol.name})" } ?: "SMB / FTP / SFTP Shares",
+                            activeShare?.let { "${it.name} (${it.protocol.name})" } ?: "SMB / FTP / SFTP / WebDAV",
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
                             color = TextPrimary,
@@ -123,9 +126,9 @@ fun NetworkShareBrowserDialog(
                         )
                         Text(
                             activeShare?.let { "${it.host}:${it.port} ${if (it.shareName.isNotBlank()) "/${it.shareName}" else ""}${currentPath}" }
-                                ?: "Browse PC shares, routers, and NAS drives",
+                                ?: if (store.isCredentialEncryptionActive) "Keystore-encrypted credentials • SSH TOFU pinning" else "Browse PC shares, NAS, router & WebDAV",
                             fontSize = 11.sp,
-                            color = TextSecondary,
+                            color = if (activeShare == null && store.isCredentialEncryptionActive) AccentGreen else TextSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -212,14 +215,24 @@ fun NetworkShareBrowserDialog(
                         }
                     }
                     CollapsibleGuideCard(
-                        title = "Step-by-Step Examples (PC, Router, Phone FTP, Termux)",
+                        title = "Step-by-Step Examples (PC, Router, Phone FTP, WebDAV, Termux)",
                         bullets = listOf(
-                            "Windows PC (SMB 445)" to "On PC: Right-click folder → Properties → Sharing → Share. Here select SMB, enter PC IP (run ipconfig on PC), Port 445, Share Name (e.g. Movies or Users), and Windows login.",
+                            "Windows PC (SMB 445)" to "On PC: Right-click folder → Properties → Sharing → Share. Select SMB, enter PC IP, Port 445, Share Name (e.g. Movies or Users), and Windows login.",
                             "Router USB Drive (SMB 445 / FTP 21)" to "Plug a pen drive into your router USB port and enable SMB or FTP inside http://192.168.0.1.",
-                            "Another Phone running OmniVault (FTP 2121)" to "On the other phone go to Tools → Network Hub → turn ON 'Built-in Phone FTP Server'. Connect here with FTP, that phone's IP, Port 2121, Anonymous checked!",
-                            "Termux / Linux / Mac (SFTP 22 or 8022)" to "Select SFTP, IP, Port 22 (8022 for Termux), username & password."
+                            "Another Phone running OmniVault (FTP 2121)" to "On the other phone: Tools → Network Hub → turn ON 'Built-in Phone FTP Server'. Connect here with FTP, Port 2121, Anonymous checked!",
+                            "Nextcloud / ownCloud / NAS (WebDAV 443)" to "Select WEBDAV, host (e.g. cloud.example.com), Port 443, Base Path (e.g. remote.php/webdav), and toggle HTTPS.",
+                            "Termux / Linux / Mac (SFTP 22 or 8022)" to "Select SFTP, IP, Port 22 (8022 for Termux), username & password. Host keys are TOFU-pinned with SHA-256!"
                         ),
                         initiallyExpanded = false
+                    )
+                    CollapsibleGuideCard(
+                        title = "Cloud Provider Adapters (Honest Status)",
+                        bullets = com.omnivault.explorer.network.clients.CloudProviderRegistry.listAdapters().map { a ->
+                            val badge = if (a.status == com.omnivault.explorer.network.clients.CloudAdapterStatus.READY) "✓ READY" else "OAuth Needed"
+                            "${a.type.displayName} [$badge]" to a.detail
+                        },
+                        initiallyExpanded = false,
+                        accent = AccentViolet
                     )
                 }
 
@@ -230,7 +243,7 @@ fun NetworkShareBrowserDialog(
                             Button(onClick = {
                                 scope.launch {
                                     isLoading = true
-                                    RemoteShareClient.upload(activeShare!!, uploadLocalFile, currentPath)
+                                    RemoteShareClient.upload(activeShare!!, uploadLocalFile, currentPath, store.sshHostKeyStore)
                                         .onSuccess {
                                             Toast.makeText(context, "Uploaded ${uploadLocalFile.name}!", Toast.LENGTH_SHORT).show()
                                             loadDir(activeShare!!, currentPath)
@@ -240,6 +253,16 @@ fun NetworkShareBrowserDialog(
                                 }
                             }) { Text("Upload Here", fontSize = 11.sp) }
                         }
+                    }
+                }
+
+                testResultMsg?.let { (ok, msg) ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = (if (ok) AccentGreen else AccentRose).copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, (if (ok) AccentGreen else AccentRose).copy(alpha = 0.55f))
+                    ) {
+                        Text(msg, fontSize = 11.sp, color = if (ok) AccentGreen else AccentRose, modifier = Modifier.fillMaxWidth().padding(10.dp))
                     }
                 }
 
@@ -254,7 +277,7 @@ fun NetworkShareBrowserDialog(
                         modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Connect to PC / Router / NAS", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = AccentCyan)
+                        Text("Connect to PC / Router / NAS / WebDAV", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = AccentCyan)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             ShareProtocol.entries.forEach { p ->
                                 FilterChip(
@@ -262,8 +285,9 @@ fun NetworkShareBrowserDialog(
                                     onClick = {
                                         formProtocol = p
                                         formPort = p.defaultPort.toString()
+                                        if (p == ShareProtocol.WEBDAV) formUseTls = true
                                     },
-                                    label = { Text(p.name, fontSize = 11.sp) }
+                                    label = { Text(p.name, fontSize = 10.sp) }
                                 )
                             }
                         }
@@ -275,15 +299,49 @@ fun NetworkShareBrowserDialog(
                         if (formProtocol == ShareProtocol.SMB) {
                             OutlinedTextField(value = formShareName, onValueChange = { formShareName = it }, label = { Text("SMB Share Name (e.g. Movies, Users, Public)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         }
+                        if (formProtocol == ShareProtocol.WEBDAV) {
+                            OutlinedTextField(value = formShareName, onValueChange = { formShareName = it }, label = { Text("WebDAV Base Path (e.g. remote.php/webdav)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = formUseTls, onCheckedChange = {
+                                    formUseTls = it
+                                    if (formPort == "443" && !it) formPort = "80"
+                                    else if (formPort == "80" && it) formPort = "443"
+                                })
+                                Text("Use HTTPS (TLS encrypted)", fontSize = 12.sp, color = TextPrimary)
+                            }
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = formAnon, onCheckedChange = { formAnon = it })
                             Text("Anonymous / Guest login", fontSize = 12.sp, color = TextPrimary)
                         }
                         if (!formAnon) {
                             OutlinedTextField(value = formUser, onValueChange = { formUser = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                            OutlinedTextField(value = formPass, onValueChange = { formPass = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = formPass, onValueChange = { formPass = it }, label = { Text("Password (Keystore encrypted)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                enabled = !testingBusy && formHost.isNotBlank(),
+                                onClick = {
+                                    val cfg = NetworkShareConfig(
+                                        name = formName.ifBlank { formHost.trim() },
+                                        protocol = formProtocol,
+                                        host = formHost.trim(),
+                                        port = formPort.toIntOrNull() ?: formProtocol.defaultPort,
+                                        shareName = formShareName.trim(),
+                                        username = formUser.trim(),
+                                        password = formPass,
+                                        anonymous = formAnon,
+                                        useTls = formUseTls
+                                    )
+                                    testingBusy = true
+                                    testResultMsg = null
+                                    scope.launch {
+                                        val res = RemoteShareClient.testConnection(cfg, store.sshHostKeyStore)
+                                        testResultMsg = res.ok to res.message
+                                        testingBusy = false
+                                    }
+                                }
+                            ) { Text(if (testingBusy) "Testing..." else "Test", fontSize = 11.sp) }
                             Button(
                                 modifier = Modifier.weight(1f),
                                 onClick = {
@@ -299,16 +357,18 @@ fun NetworkShareBrowserDialog(
                                         shareName = formShareName.trim(),
                                         username = formUser.trim(),
                                         password = formPass,
-                                        anonymous = formAnon
+                                        anonymous = formAnon,
+                                        useTls = formUseTls
                                     )
                                     store.save(cfg)
                                     showAddForm = false
+                                    testResultMsg = null
                                     loadDir(cfg, if (cfg.protocol == ShareProtocol.SMB) "" else "/")
                                 }
                             ) { Text("Save & Connect") }
                         }
                         Text(
-                            "Tip: For Windows PC, enable File Sharing and use share name like Users or Public. For routers/NAS with USB drives, check the router's SMB/FTP page.",
+                            "Tip: Passwords are encrypted with Android Keystore AES-256-GCM. SFTP pins server host keys on first connect to warn against MITM swaps.",
                             fontSize = 11.sp,
                             color = TextSecondary
                         )
@@ -316,27 +376,58 @@ fun NetworkShareBrowserDialog(
                 } else if (activeShare == null) {
                     if (shares.isEmpty()) {
                         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Button(onClick = { showAddForm = true }) { Text("Add SMB / FTP / SFTP Share") }
+                            Button(onClick = { showAddForm = true }) { Text("Add SMB / FTP / SFTP / WebDAV") }
                         }
                     } else {
                         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(shares, key = { it.id }) { s ->
+                                val isPinned = s.protocol == ShareProtocol.SFTP && store.sshHostKeyStore.hasPin(s.host, s.port)
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = BgDeep,
                                     border = BorderStroke(1.dp, BorderSubtle),
                                     modifier = Modifier.fillMaxWidth().clickable {
+                                        testResultMsg = null
                                         loadDir(s, if (s.protocol == ShareProtocol.SMB) s.startPath else s.startPath.ifBlank { "/" })
                                     }
                                 ) {
-                                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Icon(Icons.Default.Storage, null, tint = AccentCyan)
-                                        Column(Modifier.weight(1f)) {
-                                            Text(s.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = TextPrimary)
-                                            Text("${s.protocol.name} • ${s.host}:${s.port}${if (s.shareName.isNotBlank()) " /${s.shareName}" else ""}", fontSize = 11.sp, color = TextSecondary)
+                                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Icon(Icons.Default.Storage, null, tint = AccentCyan)
+                                            Column(Modifier.weight(1f)) {
+                                                Text(s.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = TextPrimary)
+                                                Text(
+                                                    "${s.protocol.name} • ${s.host}:${s.port}${if (s.shareName.isNotBlank()) " /${s.shareName}" else ""}" +
+                                                        if (isPinned) " • SSH pinned" else "",
+                                                    fontSize = 11.sp,
+                                                    color = TextSecondary
+                                                )
+                                            }
+                                            IconButton(onClick = { store.delete(s.id) }) {
+                                                Icon(Icons.Default.Delete, "Remove", tint = AccentRose, modifier = Modifier.size(18.dp))
+                                            }
                                         }
-                                        IconButton(onClick = { store.delete(s.id) }) {
-                                            Icon(Icons.Default.Delete, "Remove", tint = AccentRose, modifier = Modifier.size(18.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            TextButton(
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                onClick = {
+                                                    testingBusy = true
+                                                    scope.launch {
+                                                        val res = RemoteShareClient.testConnection(s, store.sshHostKeyStore)
+                                                        testResultMsg = res.ok to "${s.name}: ${res.message}"
+                                                        testingBusy = false
+                                                    }
+                                                }
+                                            ) { Text("Test Connection", fontSize = 10.sp, color = AccentCyan) }
+                                            if (isPinned) {
+                                                TextButton(
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                    onClick = {
+                                                        store.sshHostKeyStore.resetPin(s.host, s.port)
+                                                        Toast.makeText(context, "SSH pin reset for ${s.host}:${s.port}", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                ) { Text("Reset SSH Pin", fontSize = 10.sp, color = AccentAmber) }
+                                            }
                                         }
                                     }
                                 }
@@ -377,7 +468,7 @@ fun NetworkShareBrowserDialog(
                                                 scope.launch {
                                                     val dst = File(downloadDir, e.name)
                                                     Toast.makeText(context, "Downloading ${e.name}...", Toast.LENGTH_SHORT).show()
-                                                    RemoteShareClient.download(activeShare!!, e.fullPath, dst)
+                                                    RemoteShareClient.download(activeShare!!, e.fullPath, dst, store.sshHostKeyStore)
                                                         .onSuccess {
                                                             Toast.makeText(context, "Saved to Download/OmniVault_Remote/${it.name}", Toast.LENGTH_LONG).show()
                                                         }
@@ -394,7 +485,7 @@ fun NetworkShareBrowserDialog(
                                         modifier = Modifier.size(30.dp),
                                         onClick = {
                                             scope.launch {
-                                                RemoteShareClient.delete(activeShare!!, e.fullPath, e.isDirectory)
+                                                RemoteShareClient.delete(activeShare!!, e.fullPath, e.isDirectory, store.sshHostKeyStore)
                                                     .onSuccess { loadDir(activeShare!!, currentPath) }
                                                     .onFailure { errorMsg = it.message ?: "Delete failed" }
                                             }
@@ -422,7 +513,7 @@ fun NetworkShareBrowserDialog(
             confirmButton = {
                 Button(onClick = {
                     scope.launch {
-                        RemoteShareClient.mkdir(activeShare!!, currentPath, mkdirName)
+                        RemoteShareClient.mkdir(activeShare!!, currentPath, mkdirName, store.sshHostKeyStore)
                             .onSuccess {
                                 mkdirName = ""
                                 showMkdirDialog = false

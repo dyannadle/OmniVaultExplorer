@@ -14,7 +14,9 @@
 ## Network & Transfer Safety
 - **Path Traversal Protection:** Embedded HTTP server (`LocalTvHttpServer`), FTP server (`LocalFtpServer`), ZIP extractor (`ArchiveManager`), TAR/GZIP extractor (`TarGzipManager`), Vault decrypt (`VaultCrypto`), and Backup restore (`BackupManifestManager`) validate canonical paths to prevent `../` escape.
 - **No Unauthenticated Open File Server by Default:** Both HTTP TV Server and FTP Server only start on explicit user action. Optional 4-digit PIN protects HTTP dashboard/file browsing.
-- **Current Honest Limitation:** Embedded HTTP (`/d`) and LocalSend client support LAN plain HTTP / self-signed TLS on trusted local Wi-Fi. Full SSH host-key verification and Android Keystore–encrypted credential storage for SMB/FTP/SFTP are planned for **Phase 7**.
+- **Credential Protection (Phase 7):** Saved SMB/FTP/SFTP/WebDAV passwords are sealed with hardware-backed **Android Keystore AES-256-GCM** (`encPassword`), automatically migrating and removing legacy plaintext passwords on load.
+- **SSH Host-Key Verification (Phase 7):** SFTP replaces `StrictHostKeyChecking=no` with **TOFU (Trust-On-First-Use) SHA-256 host-key pinning** (`SshHostKeyVerifier.kt`). Changed keys are rejected with a MITM warning until the user explicitly resets the pin.
+- **Current Honest Limitation:** Embedded HTTP (`/d`) and LocalSend client support LAN plain HTTP / self-signed TLS on trusted local Wi-Fi. Proprietary OAuth cloud providers (Google Drive / Dropbox / OneDrive) expose adapter contracts only until OAuth Client IDs are configured.
 
 ## Destructive Actions
 - Filesystem deletes, vault deletes, backup restores, and root/system APK actions show explicit confirmation dialogs and report per-file failures honestly.
