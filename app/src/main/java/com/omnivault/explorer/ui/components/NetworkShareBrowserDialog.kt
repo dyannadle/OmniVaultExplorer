@@ -227,7 +227,11 @@ fun NetworkShareBrowserDialog(
                     )
                     CollapsibleGuideCard(
                         title = "Cloud Provider Adapters (Honest Status)",
-                        bullets = com.omnivault.explorer.network.clients.CloudProviderRegistry.listAdapters().map { a ->
+                        bullets = com.omnivault.explorer.network.clients.CloudProviderRegistry.listAdapters(
+                            OmniVaultApp.instance.cloudAccountStore.accounts.value
+                                .filterValues { it.isConfigured }
+                                .keys
+                        ).map { a ->
                             val badge = if (a.status == com.omnivault.explorer.network.clients.CloudAdapterStatus.READY) "✓ READY" else "OAuth Needed"
                             "${a.type.displayName} [$badge]" to a.detail
                         },

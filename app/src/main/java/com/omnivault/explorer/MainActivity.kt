@@ -353,6 +353,31 @@ class MainActivity : FragmentActivity() {
         if (targetTab != null && targetTab in 0..10) {
             openToolsTabRequested.value = targetTab
         }
+        val data = intent.data
+        if (data != null && data.scheme == "omnivault" && data.host == "oauth" && data.path == "/callback") {
+            val code = data.getQueryParameter("code")
+            val state = data.getQueryParameter("state")
+            val err = data.getQueryParameter("error")
+            if (!err.isNullOrBlank()) {
+                Toast.makeText(this, "Cloud sign-in cancelled/failed: $err", Toast.LENGTH_LONG).show()
+            } else if (!code.isNullOrBlank()) {
+                val store = OmniVaultApp.instance.cloudAccountStore
+                val session = store.consumePendingSession(state)
+                if (session != null) {
+                    val client = com.omnivault.explorer.network.clients.CloudStorageClient(store)
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                        val res = client.exchangeAuthCode(session, code)
+                        res.onSuccess {
+                            Toast.makeText(this@MainActivity, "Connected ${session.provider.displayName}!", Toast.LENGTH_LONG).show()
+                        }.onFailure { e ->
+                            Toast.makeText(this@MainActivity, "OAuth token error: ${e.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                } else {
+                    Toast.makeText(this, "OAuth session expired or state mismatch", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     private fun requestRuntimePermissionsIfNeeded() {

@@ -2,9 +2,9 @@ package com.omnivault.explorer.network.clients
 
 enum class CloudProviderType(val displayName: String, val authRequirement: String) {
     WEBDAV("WebDAV (Nextcloud / ownCloud / NAS)", "Ready now — URL + Basic Auth"),
-    GOOGLE_DRIVE("Google Drive", "Requires OAuth 2.0 Client ID + Play Console SHA-1"),
-    DROPBOX("Dropbox", "Requires Dropbox App Key + OAuth PKCE redirect"),
-    ONEDRIVE("Microsoft OneDrive", "Requires Azure AD Client ID + OAuth redirect")
+    GOOGLE_DRIVE("Google Drive", "Full REST v3 client ready — add your OAuth Client ID"),
+    DROPBOX("Dropbox", "Full API v2 client ready — add your Dropbox App Key"),
+    ONEDRIVE("Microsoft OneDrive", "Full Graph v1.0 client ready — add your Azure Client ID")
 }
 
 enum class CloudAdapterStatus {
@@ -19,12 +19,12 @@ data class CloudAdapterDescriptor(
 )
 
 /**
- * Honest Phase 7 Cloud Provider adapter contract.
- * WebDAV is fully implemented offline/LAN/HTTPS right now; proprietary OAuth cloud APIs
- * expose their formal adapter contract and report NOT_CONFIGURED until API credentials are registered.
+ * Dynamic honest Cloud Provider registry.
+ * WebDAV is always READY; Google Drive, Dropbox & OneDrive have full REST + PKCE OAuth 2.0
+ * implementations built in and flip to READY the moment the user enters their Client ID / App Key.
  */
 object CloudProviderRegistry {
-    fun listAdapters(): List<CloudAdapterDescriptor> = listOf(
+    fun listAdapters(configuredProviders: Set<CloudProviderType> = emptySet()): List<CloudAdapterDescriptor> = listOf(
         CloudAdapterDescriptor(
             type = CloudProviderType.WEBDAV,
             status = CloudAdapterStatus.READY,
@@ -32,18 +32,30 @@ object CloudProviderRegistry {
         ),
         CloudAdapterDescriptor(
             type = CloudProviderType.GOOGLE_DRIVE,
-            status = CloudAdapterStatus.REQUIRES_OAUTH_CONFIG,
-            detail = "Adapter boundary ready. Not connected because no OAuth Client ID is bundled in this open build."
+            status = if (CloudProviderType.GOOGLE_DRIVE in configuredProviders) CloudAdapterStatus.READY else CloudAdapterStatus.REQUIRES_OAUTH_CONFIG,
+            detail = if (CloudProviderType.GOOGLE_DRIVE in configuredProviders) {
+                "Google Drive API v3 + Keystore-encrypted PKCE OAuth ready."
+            } else {
+                "Full Drive API v3 client built in. Enter your Google OAuth Client ID in Cloud Drives to sign in."
+            }
         ),
         CloudAdapterDescriptor(
             type = CloudProviderType.DROPBOX,
-            status = CloudAdapterStatus.REQUIRES_OAUTH_CONFIG,
-            detail = "Adapter boundary ready. Configure a Dropbox App Key to enable PKCE sign-in."
+            status = if (CloudProviderType.DROPBOX in configuredProviders) CloudAdapterStatus.READY else CloudAdapterStatus.REQUIRES_OAUTH_CONFIG,
+            detail = if (CloudProviderType.DROPBOX in configuredProviders) {
+                "Dropbox API v2 + Keystore-encrypted PKCE OAuth ready."
+            } else {
+                "Full Dropbox API v2 client built in. Enter your Dropbox App Key in Cloud Drives to sign in."
+            }
         ),
         CloudAdapterDescriptor(
             type = CloudProviderType.ONEDRIVE,
-            status = CloudAdapterStatus.REQUIRES_OAUTH_CONFIG,
-            detail = "Adapter boundary ready. Configure a Microsoft Entra ID client to enable Graph API access."
+            status = if (CloudProviderType.ONEDRIVE in configuredProviders) CloudAdapterStatus.READY else CloudAdapterStatus.REQUIRES_OAUTH_CONFIG,
+            detail = if (CloudProviderType.ONEDRIVE in configuredProviders) {
+                "Microsoft Graph OneDrive client + Keystore-encrypted PKCE OAuth ready."
+            } else {
+                "Full OneDrive Graph v1.0 client built in. Enter your Entra/Azure Client ID in Cloud Drives to sign in."
+            }
         )
     )
 }

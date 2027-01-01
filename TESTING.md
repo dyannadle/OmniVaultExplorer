@@ -77,6 +77,12 @@ gradle assembleDebug --no-daemon
   - `SmartOcrEngine` uncompressed & FlateDecode digital PDF literal text extraction
   - `LocalHotspotInfo.wifiQrPayload` escaping & inactive empty-string guard
   - `SqliteInspector.isSafeReadOnlyQuery` blocking mutating/chained SQL statements
+- `app/src/test/java/com/omnivault/explorer/V7ZeroDebugProTest.kt` (**6/6 passing — 62/62 total**):
+  - `CloudOAuthEngine` RFC 7636 PKCE verifier/challenge, Drive/Dropbox/OneDrive auth URLs, and token JSON parser
+  - `CloudProviderRegistry` dynamic `READY` vs `REQUIRES_OAUTH_CONFIG` status transitions
+  - `BankingSafetyChecker.evaluate` Dev Mode / USB / Wi-Fi debugging safety rules
+  - `ScreenMirrorService.buildMjpegChunk` multipart MJPEG framing check
+  - `AiProviderRegistry` confirming bundled ML Kit OCR reports `READY_OFFLINE`
 
 ## Planned Test Suites (Phase 10 Release)
 - Room DAO migration & CRUD instrumentation tests

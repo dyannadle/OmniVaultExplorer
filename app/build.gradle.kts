@@ -13,8 +13,8 @@ android {
         applicationId = "com.omnivault.explorer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "6.0.0"
+        versionCode = 21
+        versionName = "7.0.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -120,6 +120,9 @@ dependencies {
     implementation(libs.smbj)
     implementation(libs.commons.net)
     implementation(libs.jsch)
+
+    // Bundled offline OCR (Google ML Kit Text Recognition — zero Play Services download, zero external app)
+    implementation(libs.mlkit.text.recognition)
 
     // Unit tests
     testImplementation(libs.junit)

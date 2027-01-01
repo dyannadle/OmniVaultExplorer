@@ -217,9 +217,9 @@ object AiProviderRegistry {
         LocalOfflineAiProvider.descriptor,
         AiProviderDescriptor(
             id = "on_device_ocr",
-            name = "On-Device OCR (ML Kit Text Recognition)",
-            status = AiProviderStatus.NOT_BUNDLED,
-            description = "Intentionally excluded from this offline APK to avoid ~15 MB extra size & Play Services coupling."
+            name = "On-Device OCR (Bundled ML Kit Latin)",
+            status = AiProviderStatus.READY_OFFLINE,
+            description = "Bundled directly inside OmniVault — recognizes text in photos, screenshots, receipts & scanned PDFs 100% offline with zero Play Services download."
         ),
         AiProviderDescriptor(
             id = "cloud_llm",

@@ -1,8 +1,15 @@
 package com.omnivault.explorer.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omnivault.explorer.OmniVaultApp
+import com.omnivault.explorer.core.BankingSafetyChecker
 import com.omnivault.explorer.core.FileUtils
 import com.omnivault.explorer.shizuku.ShizukuStatus
 import com.omnivault.explorer.ui.theme.*
@@ -29,10 +37,27 @@ fun AccessScreen() {
     val app = OmniVaultApp.instance
     val shizukuState by app.shizukuBridge.state.collectAsState()
     var allFilesGranted by remember { mutableStateOf(FileUtils.hasAllFilesAccess()) }
+    var bankingReport by remember { mutableStateOf(BankingSafetyChecker.inspect(context)) }
+    var showOptionalPower by remember { mutableStateOf(false) }
+    var safMessage by remember { mutableStateOf<String?>(null) }
     val rootDetected = remember { app.storageRepository.isRootAvailable() }
+
+    val safTreeLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                context.contentResolver.takePersistableUriPermission(uri, flags)
+            }
+            safMessage = "Granted native folder access: ${uri.lastPathSegment ?: uri.toString()}"
+            Toast.makeText(context, "Folder access saved (no Shizuku needed!)", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     LaunchedEffect(Unit) {
         allFilesGranted = FileUtils.hasAllFilesAccess()
+        bankingReport = BankingSafetyChecker.inspect(context)
         app.shizukuBridge.refreshState()
     }
 
@@ -43,22 +68,68 @@ fun AccessScreen() {
     ) {
         item {
             Column {
-                Text("Permissions & Access Engine", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                Text("Permissions & Banking Safety", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                 Text(
-                    "Running on Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) — ${Build.MANUFACTURER} ${Build.MODEL}",
+                    "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) — ${Build.MANUFACTURER} ${Build.MODEL}",
                     fontSize = 12.sp,
                     color = TextSecondary
                 )
             }
         }
 
-        // All Files Access
+        // Banking-Safe Compatibility Guard (v7.0.0)
+        item {
+            val safe = bankingReport.isBankingSafe
+            val accent = if (safe) AccentGreen else AccentAmber
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = accent.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(if (safe) Icons.Default.VerifiedUser else Icons.Default.Shield, null, tint = accent)
+                        Text(bankingReport.headline, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = accent)
+                    }
+                    Text(
+                        "Screen Casting, Live Screen Mirroring (MediaProjection), TV File Transfer, Cloud Drives, Offline ML Kit OCR, Audio/Photo Studio & normal file management require ZERO Developer Mode, ZERO USB/Wi-Fi Debugging, and ZERO Shizuku app!",
+                        fontSize = 11.sp,
+                        color = TextPrimary
+                    )
+                    if (!safe) {
+                        Text(
+                            "Currently ON: " + listOfNotNull(
+                                if (bankingReport.developerOptionsEnabled) "Developer Options" else null,
+                                if (bankingReport.usbDebuggingEnabled) "USB Debugging" else null,
+                                if (bankingReport.wifiDebuggingEnabled) "Wireless Debugging" else null
+                            ).joinToString(", ") + ". You can safely turn them OFF so banking/UPI apps work normally.",
+                            fontSize = 11.sp,
+                            color = AccentAmber,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!safe) {
+                            Button(onClick = { FileUtils.openDeveloperOptions(context) }) {
+                                Text("Open Dev Settings", fontSize = 11.sp)
+                            }
+                        }
+                        OutlinedButton(onClick = {
+                            bankingReport = BankingSafetyChecker.inspect(context)
+                            allFilesGranted = FileUtils.hasAllFilesAccess()
+                        }) { Text("Re-check", fontSize = 11.sp) }
+                    }
+                }
+            }
+        }
+
+        // 1. All Files Access (No external app!)
         item {
             StatusCard(
-                title = "1. All Files Access (Shared Storage + Hidden)",
+                title = "1. All Files Access (No External App Needed)",
                 statusText = if (allFilesGranted) "GRANTED" else "ACTION NEEDED",
                 statusColor = if (allFilesGranted) AccentGreen else AccentAmber,
-                description = "Unlocks full browsing, editing, ZIP, analyzer, and all hidden .dotfiles across internal storage, SD cards, and USB OTG."
+                description = "Unlocks internal storage, Downloads, SD cards, hidden .dotfiles, ZIP/TAR, Vault, Backup, OCR & editing with zero external apps."
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { FileUtils.openAllFilesSettings(context) }) {
@@ -71,80 +142,28 @@ fun AccessScreen() {
             }
         }
 
-        // Shizuku / Developer Options
-        item {
-            val color = when (shizukuState.status) {
-                ShizukuStatus.CONNECTED -> AccentGreen
-                ShizukuStatus.PERMISSION_REQUIRED, ShizukuStatus.CONNECTING -> AccentCyan
-                ShizukuStatus.NOT_RUNNING -> AccentAmber
-                ShizukuStatus.NOT_INSTALLED -> AccentAmber
-            }
-            StatusCard(
-                title = "2. Developer Options + Shizuku (Android/data & obb)",
-                statusText = shizukuState.status.name.replace('_', ' '),
-                statusColor = color,
-                description = shizukuState.detail
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "One-time setup (No Root):\n" +
-                            "1) Settings → About phone → tap Build number 7×\n" +
-                            "2) Settings → Developer options → enable Wireless debugging\n" +
-                            "3) Install & open Shizuku → pair with Wireless debugging → Start\n" +
-                            "4) Return here and tap Authorize Shizuku",
-                        fontSize = 12.sp,
-                        color = TextSecondary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(BgDeep, RoundedCornerShape(10.dp))
-                            .padding(10.dp)
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(modifier = Modifier.weight(1f), onClick = { FileUtils.openDeveloperOptions(context) }) {
-                            Text("Dev Options", fontSize = 12.sp)
-                        }
-                        OutlinedButton(modifier = Modifier.weight(1f), onClick = { FileUtils.openShizukuApp(context) }) {
-                            Text("Open Shizuku", fontSize = 12.sp)
-                        }
-                    }
-                    Button(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { app.shizukuBridge.requestPermissionOrBind() }
-                    ) {
-                        Text(if (shizukuState.status == ShizukuStatus.CONNECTED) "Reconnect / Refresh Shizuku" else "Authorize Shizuku")
-                    }
-                }
-            }
-        }
-
-        // System DocumentsUI fallback
+        // 2. Native Android SAF Folder Picker (No Shizuku!)
         item {
             StatusCard(
-                title = "3. System Files Shortcut (DocumentsUI)",
-                statusText = "FALLBACK",
+                title = "2. Native Folder Picker (SD / USB / SAF)",
+                statusText = "NO SHIZUKU",
                 statusColor = AccentCyan,
-                description = "Opens Android's built-in DocumentsUI file browser where supported (some Android 14–17 builds hide/restrict it)."
+                description = "Grant persistent read/write access to SD cards, USB OTG drives, or specific app folders using Android's built-in Storage Access Framework."
             ) {
-                OutlinedButton(onClick = { FileUtils.openSystemDocumentsUi(context) }) {
-                    Icon(Icons.AutoMirrored.Filled.OpenInNew, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Open System Files")
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(modifier = Modifier.weight(1f), onClick = { safTreeLauncher.launch(null) }) {
+                            Text("Pick Folder (SAF)", fontSize = 12.sp)
+                        }
+                        OutlinedButton(modifier = Modifier.weight(1f), onClick = { FileUtils.openSystemDocumentsUi(context) }) {
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("System Files", fontSize = 12.sp)
+                        }
+                    }
+                    safMessage?.let { Text(it, fontSize = 11.sp, color = AccentGreen) }
                 }
             }
-        }
-
-        // Root status (honest)
-        item {
-            StatusCard(
-                title = "4. Optional Root (su) Status",
-                statusText = if (rootDetected) "SU DETECTED" else "NOT ROOTED",
-                statusColor = if (rootDetected) AccentGreen else TextSecondary,
-                description = if (rootDetected) {
-                    "su binary found. OmniVault can list root directories when you tap 'Root /'."
-                } else {
-                    "Not rooted — completely fine! Only private /data/data, /system, and raw disk undelete strictly require root."
-                }
-            ) {}
         }
 
         // Capability matrix
@@ -152,23 +171,56 @@ fun AccessScreen() {
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = SurfaceCard,
-                border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
+                border = BorderStroke(1.dp, BorderSubtle)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Android 16 / 17 Capability Matrix", fontWeight = FontWeight.Bold, color = AccentCyan, fontSize = 15.sp)
-                    MatrixRow("Hidden files (.dotfiles, .nomedia)", "Works", AccentGreen)
-                    MatrixRow("TV Local Host & Phone↔TV Link Sync", "Works", AccentGreen)
-                    MatrixRow("Same-Network Device Scan & DLNA Cast", "Works", AccentGreen)
-                    MatrixRow("Recycle Bin, MediaStore Trash & Cache Scan", "Works", AccentGreen)
-                    MatrixRow("Storage Analyzer, Duplicates, ZIP, APK, Hex", "Works", AccentGreen)
-                    MatrixRow("Uninstall / Freeze System APKs", "Shizuku / Root", AccentCyan)
-                    MatrixRow("Android/data & Android/obb", "Via Shizuku*", AccentAmber)
-                    MatrixRow("/system, /data/data & hard APK delete", "Root only", AccentRose)
+                    Text("Zero-Debug Capability Matrix", fontWeight = FontWeight.Bold, color = AccentCyan, fontSize = 15.sp)
+                    MatrixRow("Live Screen Mirroring (MediaProjection)", "No Dev Mode", AccentGreen)
+                    MatrixRow("TV File Transfer, LocalSend & Cast", "No Dev Mode", AccentGreen)
+                    MatrixRow("Offline ML Kit OCR & Scanned PDF OCR", "Bundled Offline", AccentGreen)
+                    MatrixRow("Google Drive, Dropbox & OneDrive", "OAuth PKCE", AccentGreen)
+                    MatrixRow("SMB / FTP / SFTP / WebDAV Shares", "Works", AccentGreen)
+                    MatrixRow("Files, Hidden, ZIP/TAR, Vault, Sync", "No Shizuku", AccentGreen)
+                    MatrixRow("User App Uninstall & Split-APK Install", "No Shizuku", AccentGreen)
+                    MatrixRow("Silent system-APK uninstall / global Android/data*", "OS Locked", AccentAmber)
                     Text(
-                        "*Some OEM Android 16/17 updates restrict writing inside specific Android/data subfolders even via ADB shell.",
+                        "*Android 11–15+ strictly blocks non-system apps from touching system APKs or all Android/data subfolders at once unless you explicitly opt into optional ADB/Root below.",
                         fontSize = 11.sp,
                         color = TextSecondary
                     )
+                }
+            }
+        }
+
+        // Optional collapsed Power Mode (Shizuku / Root — NOT required!)
+        item {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = SurfaceCard,
+                border = BorderStroke(1.dp, BorderSubtle),
+                modifier = Modifier.fillMaxWidth().clickable { showOptionalPower = !showOptionalPower }
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Optional Advanced Mode (Not Required)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = TextSecondary)
+                            Text("Only for power users who want system-APK removal or restricted Android/data access.", fontSize = 10.sp, color = TextSecondary)
+                        }
+                        Icon(if (showOptionalPower) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = TextSecondary)
+                    }
+                    if (showOptionalPower) {
+                        HorizontalDivider(color = BorderSubtle)
+                        Text(
+                            "Note: Enabling Wireless Debugging may trigger warnings in some banking/UPI apps. Leave this OFF unless you specifically need it.",
+                            fontSize = 11.sp,
+                            color = AccentAmber
+                        )
+                        Text("Shizuku status: ${shizukuState.status.name.replace('_', ' ')} • Root (su): ${if (rootDetected) "Detected" else "Not rooted"}", fontSize = 11.sp, color = TextPrimary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(modifier = Modifier.weight(1f), onClick = { FileUtils.openShizukuApp(context) }) { Text("Shizuku", fontSize = 11.sp) }
+                            Button(modifier = Modifier.weight(1f), onClick = { app.shizukuBridge.requestPermissionOrBind() }) { Text("Authorize", fontSize = 11.sp) }
+                        }
+                    }
                 }
             }
         }
@@ -187,7 +239,7 @@ private fun StatusCard(
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = SurfaceCard,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
+        border = BorderStroke(1.dp, BorderSubtle)
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(

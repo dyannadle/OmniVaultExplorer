@@ -204,12 +204,14 @@ class LocalTvHttpServer(
                 return
             }
 
+            val mirrorActive = com.omnivault.explorer.service.ScreenMirrorService.state.value.isMirroring
             val authorized = pathPart == "/api/cast-stage" ||
                 pathPart == "/d" ||
                 pathPart == "/d/" ||
                 pathPart == "/d/file" ||
                 pathPart == "/api/drop/receive" ||
                 pathPart == "/api/speedtest" ||
+                (mirrorActive && (pathPart == "/mirror" || pathPart == "/api/mirror" || pathPart == "/api/mirror/frame")) ||
                 isAuthorized(headers, queryParams)
             if (!authorized) {
                 if (pathPart.startsWith("/api/")) {
@@ -221,6 +223,62 @@ class LocalTvHttpServer(
             }
 
             when {
+                pathPart == "/mirror" && method == "GET" -> {
+                    reportActivity("TV/Browser opened Live Screen Mirror ($remoteIp)", force = true)
+                    val mirrorHtml = """<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>OmniVault Live Mirror</title>
+<style>html,body{margin:0;padding:0;background:#05080f;color:#e2e8f0;font-family:system-ui,sans-serif;height:100%;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#0d1424;font-size:13px}
+.live{color:#34d399;font-weight:700}.wrap{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden}
+img{max-width:100%;max-height:100%;object-fit:contain}button{background:#1e293b;color:#38bdf8;border:1px solid #38bdf8;border-radius:8px;padding:6px 12px;cursor:pointer}</style></head>
+<body><header><span><span class='live'>● LIVE</span> OmniVault Screen Mirror — <b>$deviceLabel</b> (No Dev Mode)</span>
+<span><button onclick="document.documentElement.requestFullscreen && document.documentElement.requestFullscreen()">Fullscreen</button> <button onclick="location.reload()">Refresh</button></span></header>
+<div class='wrap'><img id='scr' src='/api/mirror' alt='Waiting for phone screen frame...'></div>
+<script>const img=document.getElementById('scr');img.onerror=()=>{setTimeout(()=>{img.src='/api/mirror/frame?t='+Date.now();},450);};</script></body></html>"""
+                    sendHtml(output, 200, mirrorHtml)
+                }
+
+                pathPart == "/api/mirror/frame" && method == "GET" -> {
+                    val frame = com.omnivault.explorer.service.ScreenMirrorService.latestJpegFrame
+                    if (frame == null) {
+                        sendText(output, 503, "No mirror frame yet")
+                    } else {
+                        val hdr = "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nCache-Control: no-store\r\nContent-Length: ${frame.size}\r\nConnection: close\r\n\r\n"
+                        output.write(hdr.toByteArray(Charsets.US_ASCII))
+                        output.write(frame)
+                        output.flush()
+                    }
+                }
+
+                pathPart == "/api/mirror" && method == "GET" -> {
+                    if (!com.omnivault.explorer.service.ScreenMirrorService.state.value.isMirroring) {
+                        sendText(output, 503, "Screen mirror is stopped on phone")
+                        return
+                    }
+                    val boundary = "omnivaultframe"
+                    val hdr = "HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=$boundary\r\nCache-Control: no-store, no-cache\r\nPragma: no-cache\r\nConnection: close\r\n\r\n"
+                    output.write(hdr.toByteArray(Charsets.US_ASCII))
+                    output.flush()
+                    var lastSeq = -1L
+                    var idleTicks = 0
+                    while (com.omnivault.explorer.service.ScreenMirrorService.state.value.isMirroring && idleTicks < 200) {
+                        val seq = com.omnivault.explorer.service.ScreenMirrorService.frameSeq
+                        val frame = com.omnivault.explorer.service.ScreenMirrorService.latestJpegFrame
+                        if (frame != null && seq != lastSeq) {
+                            lastSeq = seq
+                            idleTicks = 0
+                            try {
+                                output.write(com.omnivault.explorer.service.ScreenMirrorService.buildMjpegChunk(boundary, frame))
+                                output.flush()
+                            } catch (_: Throwable) {
+                                break
+                            }
+                        } else {
+                            idleTicks++
+                            try { Thread.sleep(60L) } catch (_: Throwable) { break }
+                        }
+                    }
+                }
+
                 (pathPart == "/d" || pathPart == "/d/") && method == "GET" -> {
                     reportActivity("TV/Browser opened Drop Shelf /d ($remoteIp)", force = true)
                     val staged = com.omnivault.explorer.network.LanDropManager.stagedDownloads.value

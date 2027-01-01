@@ -5,6 +5,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -102,10 +103,39 @@ fun TvShareScreen() {
             Column {
                 Text("TV Cast, Devices & Local Host", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                 Text(
-                    "Find TVs & devices on your Wi-Fi, cast videos directly, browse peer files, or host your phone's storage for any TV browser.",
+                    "Find TVs & devices on your Wi-Fi, cast videos, mirror your screen live, or host phone storage — ZERO Developer Mode, ZERO Debugging, ZERO Shizuku.",
                     fontSize = 12.sp,
                     color = TextSecondary
                 )
+            }
+        }
+
+        // v7.0.0 Zero-Dev-Mode Live Screen Mirroring Banner
+        item {
+            var showMirror by remember { mutableStateOf(false) }
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = AccentGreen.copy(alpha = 0.14f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, AccentGreen.copy(alpha = 0.55f)),
+                modifier = Modifier.fillMaxWidth().clickable { showMirror = true }
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.ScreenShare, null, tint = AccentGreen, modifier = Modifier.size(24.dp))
+                        Column {
+                            Text("Mirror Phone Screen Live (No Dev Mode)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = AccentGreen)
+                            Text("Banking-safe MediaProjection • Opens in any TV / PC browser", fontSize = 11.sp, color = TextPrimary)
+                        }
+                    }
+                    Button(onClick = { showMirror = true }) { Text("Start", fontSize = 11.sp) }
+                }
+            }
+            if (showMirror) {
+                com.omnivault.explorer.ui.components.ScreenMirrorDialog(onDismiss = { showMirror = false })
             }
         }
 

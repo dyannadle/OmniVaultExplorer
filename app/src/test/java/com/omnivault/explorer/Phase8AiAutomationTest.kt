@@ -143,7 +143,7 @@ class Phase8AiAutomationTest {
         val ollama = providers.first { it.id == "ollama_lan" }
 
         assertEquals(AiProviderStatus.READY_OFFLINE, offline.status)
-        assertEquals(AiProviderStatus.NOT_BUNDLED, ocr.status)
+        assertEquals(AiProviderStatus.READY_OFFLINE, ocr.status)
         assertEquals(AiProviderStatus.REQUIRES_API_KEY, cloud.status)
         assertEquals(AiProviderStatus.REQUIRES_ENDPOINT, ollama.status)
     }

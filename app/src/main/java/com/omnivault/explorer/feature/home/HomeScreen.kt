@@ -58,6 +58,8 @@ fun HomeScreen(
     val rootDetected = remember { OmniVaultApp.instance.storageRepository.isRootAvailable() }
 
     var showMiniPlayerDialog by remember { mutableStateOf(false) }
+    var showMirrorDialog by remember { mutableStateOf(false) }
+    var showCloudDialog by remember { mutableStateOf(false) }
     var ramSummary by remember { mutableStateOf("RAM --") }
     var batterySummary by remember { mutableStateOf("Battery --") }
     var batteryPct by remember { mutableStateOf(0) }
@@ -102,10 +104,10 @@ fun HomeScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("OmniVault Explorer", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                             Surface(
-                                color = AccentCyan.copy(alpha = 0.16f),
+                                color = AccentGreen.copy(alpha = 0.16f),
                                 shape = RoundedCornerShape(6.dp)
                             ) {
-                                Text("v6", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = AccentCyan, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
+                                Text("v7", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = AccentGreen, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
                             }
                         }
                         Text(ui.accessSummary, fontSize = 11.sp, color = if (ui.hasAllFilesAccess) AccentGreen else AccentAmber)
@@ -347,11 +349,16 @@ fun HomeScreen(
             }
         }
 
-        // Power Studio Quick-Launch Grid (v6.0.0)
+        // Power Studio Quick-Launch Grid (v7.0.0)
         if (prefs.homeShowSuggestedTools) {
             item {
                 Text("Power Studio & Super Tools", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextPrimary)
                 Spacer(Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SuggestedToolCard("Live Mirror", "TV • No Dev Mode", Icons.Default.ScreenShare, AccentGreen, Modifier.weight(1f)) { showMirrorDialog = true }
+                    SuggestedToolCard("Cloud Drives", "Drive, DBX, OneDrive", Icons.Default.CloudQueue, AccentCyan, Modifier.weight(1f)) { showCloudDialog = true }
+                }
+                Spacer(Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SuggestedToolCard("Audio Studio", "EQ, Queue, Sleep", Icons.Default.Equalizer, AccentViolet, Modifier.weight(1f)) { onOpenToolsTab(10) }
                     SuggestedToolCard("Pro Monitor", "RAM, Net, Sensors", Icons.Default.Speed, AccentGreen, Modifier.weight(1f)) { onOpenToolsTab(9) }
@@ -359,7 +366,7 @@ fun HomeScreen(
                 Spacer(Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SuggestedToolCard("Folder Diff", "Compare & Convert", Icons.Default.CompareArrows, AccentAmber, Modifier.weight(1f)) { onOpenToolsTab(10) }
-                    SuggestedToolCard("AI & Auto", "Search, Q&A, Rules", Icons.Default.AutoAwesome, AccentCyan, Modifier.weight(1f)) { onOpenToolsTab(8) }
+                    SuggestedToolCard("AI & OCR", "ML Kit, Search, Q&A", Icons.Default.AutoAwesome, AccentCyan, Modifier.weight(1f)) { onOpenToolsTab(8) }
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -426,6 +433,12 @@ fun HomeScreen(
 
     if (showMiniPlayerDialog) {
         MediaStudioDialog(onDismiss = { showMiniPlayerDialog = false })
+    }
+    if (showMirrorDialog) {
+        com.omnivault.explorer.ui.components.ScreenMirrorDialog(onDismiss = { showMirrorDialog = false })
+    }
+    if (showCloudDialog) {
+        com.omnivault.explorer.ui.components.CloudAccountsDialog(onDismiss = { showCloudDialog = false })
     }
 }
 

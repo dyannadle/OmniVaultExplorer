@@ -172,6 +172,7 @@ fun FilesScreen(
     var markupViewTarget by remember { mutableStateOf<File?>(null) }
     var batchConvertTarget by remember { mutableStateOf<List<File>?>(null) }
     var extractedInfoDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var cloudUploadTarget by remember { mutableStateOf<File?>(null) }
 
     val volumes = remember(refreshTick) { repo.getStorageVolumes() }
     val isCurrentBookmarked = bookmarks.any { it.path == currentPath }
@@ -1056,6 +1057,21 @@ fun FilesScreen(
                                 actionEntry = null
                                 stageEntryForLocalAction(entry) { photoEditTarget = it }
                             }
+                            ActionRow(Icons.Default.DocumentScanner, "OCR Extract Text (Offline ML Kit)", tint = AccentGreen) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { staged ->
+                                    scope.launch {
+                                        isBusyMessage = "Running offline ML Kit OCR..."
+                                        val res = SmartOcrEngine.recognizeTextFromImage(staged)
+                                        isBusyMessage = null
+                                        res.onSuccess { text ->
+                                            extractedInfoDialog = "OCR: ${entry.name}" to text.ifBlank { "No text detected." }
+                                        }.onFailure { err ->
+                                            Toast.makeText(context, "OCR failed: ${err.message}", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }
+                            }
                             ActionRow(Icons.Default.QrCodeScanner, "Scan QR / Barcode in Image (Offline)", tint = AccentCyan) {
                                 actionEntry = null
                                 stageEntryForLocalAction(entry) { staged ->
@@ -1169,17 +1185,18 @@ fun FilesScreen(
                                 actionEntry = null
                                 stageEntryForLocalAction(entry) { pdfViewTarget = it }
                             }
-                            ActionRow(Icons.Default.TextSnippet, "Extract Digital PDF Text (Offline)", tint = AccentAmber) {
+                            ActionRow(Icons.Default.TextSnippet, "Smart Extract / OCR PDF Text (ML Kit)", tint = AccentAmber) {
                                 actionEntry = null
                                 stageEntryForLocalAction(entry) { staged ->
                                     scope.launch {
-                                        val txt = withContext(Dispatchers.IO) {
-                                            runCatching { SmartOcrEngine.extractLiteralPdfText(staged.readBytes()) }.getOrDefault("")
+                                        isBusyMessage = "Extracting / OCR PDF text offline..."
+                                        val res = SmartOcrEngine.extractTextFromPdfSmart(staged, maxPages = 8)
+                                        isBusyMessage = null
+                                        res.onSuccess { txt ->
+                                            extractedInfoDialog = "PDF Text: ${entry.name}" to txt.ifBlank { "No text found in ${entry.name}." }
+                                        }.onFailure { err ->
+                                            Toast.makeText(context, "PDF OCR failed: ${err.message}", Toast.LENGTH_LONG).show()
                                         }
-                                        val body = txt.ifBlank {
-                                            "No digital text operators found. Note: scanned image PDFs require an optional ML Kit / Tesseract OCR plugin."
-                                        }
-                                        extractedInfoDialog = "PDF Text: ${entry.name}" to body
                                     }
                                 }
                             }
@@ -1229,6 +1246,12 @@ fun FilesScreen(
                             stageEntryForLocalAction(entry) {
                                 shareUploadTarget = it
                                 showNetworkShares = true
+                            }
+                        }
+                        ActionRow(Icons.Default.CloudUpload, "Upload to Cloud Drive (Drive / Dropbox / OneDrive)", tint = AccentCyan) {
+                            actionEntry = null
+                            stageEntryForLocalAction(entry) { staged ->
+                                cloudUploadTarget = staged
                             }
                         }
                         ActionRow(Icons.Default.Lock, "Encrypt (AES-256 Vault)", tint = AccentViolet) {
@@ -1658,15 +1681,32 @@ fun FilesScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    clip.setText(androidx.compose.ui.text.AnnotatedString(body))
-                    Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
-                }) { Text("Copy") }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = {
+                        val outDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "OmniVault_OCR").apply { mkdirs() }
+                        val clean = title.replace(Regex("[^a-zA-Z0-9._-]+"), "_").take(36)
+                        val pdfOut = File(outDir, "${clean}_${System.currentTimeMillis()}.pdf")
+                        val res = SmartOcrEngine.saveTextAsPdf(body, title, pdfOut)
+                        res.onSuccess {
+                            Toast.makeText(context, "Saved PDF: Download/OmniVault_OCR/${it.name}", Toast.LENGTH_LONG).show()
+                            refreshTick++
+                        }.onFailure {
+                            Toast.makeText(context, "PDF save failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    }) { Text("Save PDF") }
+                    TextButton(onClick = {
+                        clip.setText(androidx.compose.ui.text.AnnotatedString(body))
+                        Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                    }) { Text("Copy") }
+                }
             },
             dismissButton = {
                 TextButton(onClick = { extractedInfoDialog = null }) { Text("Close") }
             }
         )
+    }
+    cloudUploadTarget?.let { file ->
+        CloudAccountsDialog(uploadFile = file, onDismiss = { cloudUploadTarget = null })
     }
     castFileTarget?.let { (f, title) -> CastToDeviceDialog(file = f, titleOverride = title, onDismiss = { castFileTarget = null }) }
     apkInspectTarget?.let { apk -> ApkInspectorDialog(apkFile = apk, onDone = { refreshTick++ }, onDismiss = { apkInspectTarget = null }) }

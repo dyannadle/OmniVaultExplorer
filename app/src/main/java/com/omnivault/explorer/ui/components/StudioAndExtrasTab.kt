@@ -288,9 +288,31 @@ fun StudioAndExtrasTab(onJumpToFolder: ((String) -> Unit)? = null) {
                             enabled = !scanBusy,
                             onClick = {
                                 val file = File(targetPath.trim())
-                                if (!file.isFile) {
+                                if (!file.isFile || !FileUtils.isImage(file.name)) {
                                     Toast.makeText(context, "Pick a valid image file first", Toast.LENGTH_SHORT).show()
                                     return@Button
+                                }
+                                scanBusy = true
+                                scope.launch {
+                                    val res = SmartOcrEngine.recognizeTextFromImage(file)
+                                    scanBusy = false
+                                    res.onSuccess { text ->
+                                        val msg = text.ifBlank { "No text detected in ${file.name}." }
+                                        extractedTextDialog = "ML Kit OCR: ${file.name}" to msg
+                                    }.onFailure { err ->
+                                        Toast.makeText(context, "OCR failed: ${err.message}", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }
+                        ) { Text("OCR Photo (ML Kit)", fontSize = 11.sp) }
+
+                        OutlinedButton(
+                            enabled = !scanBusy,
+                            onClick = {
+                                val file = File(targetPath.trim())
+                                if (!file.isFile) {
+                                    Toast.makeText(context, "Pick a valid image file first", Toast.LENGTH_SHORT).show()
+                                    return@OutlinedButton
                                 }
                                 scanBusy = true
                                 scope.launch {
@@ -315,17 +337,17 @@ fun StudioAndExtrasTab(onJumpToFolder: ((String) -> Unit)? = null) {
                                 }
                                 scanBusy = true
                                 scope.launch {
-                                    val text = withContext(Dispatchers.IO) {
-                                        runCatching { SmartOcrEngine.extractLiteralPdfText(file.readBytes()) }.getOrDefault("")
-                                    }
+                                    val res = SmartOcrEngine.extractTextFromPdfSmart(file, maxPages = 8)
                                     scanBusy = false
-                                    val msg = text.ifBlank {
-                                        "No uncompressed/FlateDecode digital text operators found. Note: scanned image PDFs require an optional ML Kit / Tesseract OCR plugin."
+                                    res.onSuccess { text ->
+                                        val msg = text.ifBlank { "No text found in ${file.name}." }
+                                        extractedTextDialog = "Smart PDF OCR: ${file.name}" to msg
+                                    }.onFailure { err ->
+                                        Toast.makeText(context, "PDF OCR failed: ${err.message}", Toast.LENGTH_LONG).show()
                                     }
-                                    extractedTextDialog = "PDF Text: ${file.name}" to msg
                                 }
                             }
-                        ) { Text("Extract PDF Text", fontSize = 11.sp) }
+                        ) { Text("Smart PDF OCR", fontSize = 11.sp) }
 
                         OutlinedButton(
                             onClick = {
@@ -428,10 +450,23 @@ fun StudioAndExtrasTab(onJumpToFolder: ((String) -> Unit)? = null) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    clipboard.setText(AnnotatedString(body))
-                    Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
-                }) { Text("Copy") }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = {
+                        val outDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "OmniVault_OCR").apply { mkdirs() }
+                        val clean = title.replace(Regex("[^a-zA-Z0-9._-]+"), "_").take(36)
+                        val pdfOut = File(outDir, "${clean}_${System.currentTimeMillis()}.pdf")
+                        val res = SmartOcrEngine.saveTextAsPdf(body, title, pdfOut)
+                        res.onSuccess {
+                            Toast.makeText(context, "Saved PDF: Download/OmniVault_OCR/${it.name}", Toast.LENGTH_LONG).show()
+                        }.onFailure {
+                            Toast.makeText(context, "PDF save failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    }) { Text("Save PDF") }
+                    TextButton(onClick = {
+                        clipboard.setText(AnnotatedString(body))
+                        Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                    }) { Text("Copy") }
+                }
             },
             dismissButton = {
                 TextButton(onClick = { extractedTextDialog = null }) { Text("Close") }

@@ -1,4 +1,4 @@
-# OmniVault Explorer / File Manager Pro (`v6.0.0`)
+# OmniVault Explorer / File Manager Pro (`v7.0.0`)
 
 Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Hilt**, **Room**, **DataStore**, **Navigation Compose**, and **WorkManager**.
 
@@ -6,13 +6,20 @@ Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Comp
 - **[RELEASE_NOTES_v5.0.0.md](RELEASE_NOTES_v5.0.0.md)** — `v5.0.0` release highlights, closed testing, staged rollout & signing guide
 - **[PRIVACY_POLICY.md](PRIVACY_POLICY.md)** — Offline-first zero-telemetry privacy policy
 - **[PLAY_LISTING.md](PLAY_LISTING.md)** — Google Play listing draft, Data Safety answers & permission declarations
-- **[FEATURE_STATUS.md](FEATURE_STATUS.md)** — Honest tracker across Phases 1–10 & v6.0.0 Super Release
+- **[FEATURE_STATUS.md](FEATURE_STATUS.md)** — Honest tracker across Phases 1–10, v6.0.0 & v7.0.0
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** — Package layers, DI flow, and design decisions
 - **[PERMISSIONS.md](PERMISSIONS.md)** — Android-version behavior, fallbacks, and Play policy notes
 - **[SECURITY.md](SECURITY.md)** — Vault encryption, path traversal safety, and privacy boundaries
 - **[SECURITY_REVIEW.md](SECURITY_REVIEW.md)** — Phase 9 RC security, performance & compatibility audit
-- **[TESTING.md](TESTING.md)** — Test commands and verified coverage (`56/56` unit tests passing)
+- **[TESTING.md](TESTING.md)** — Test commands and verified coverage (`62/62` unit tests passing)
 - **[CHANGELOG.md](CHANGELOG.md)** — Milestone history
+
+## What's New in `v7.0.0` Zero-Debug Pro (`versionCode 21`)
+- **Bundled Offline ML Kit OCR:** Full Latin text recognition bundled directly inside the APK (`com.google.mlkit:text-recognition:16.0.1`) — OCR any photo/screenshot/scanned PDF offline and export straight to a clean multi-page PDF with **zero external apps**.
+- **Google Drive, Dropbox & OneDrive (Full OAuth 2.0 PKCE + REST Clients):** Real Drive API v3, Dropbox API v2, and OneDrive Graph v1.0 clients with Keystore-encrypted tokens (`omnivault://oauth/callback` PKCE flow). Add your own free OAuth Client IDs in **Cloud Drives** to sign in, browse, upload, download, create folders, and delete.
+- **Zero-Dev-Mode Live Screen Mirroring (`MediaProjection`):** Stream your phone screen live to any TV / PC browser (`/mirror`) with **NO Developer Options, NO USB/Wi-Fi Debugging, and NO Shizuku** — banking/UPI apps remain 100% safe.
+- **Banking-Safe Compatibility Guard & Native SAF:** `AccessScreen` checks whether Dev Mode/Debugging flags are ON (with 1-tap jump to disable them), provides a native SAF folder picker, and collapses Shizuku into an **Optional Advanced Mode** section.
+- **Verified Build:** `62/62` unit tests passing (`0` failures, `0` errors), signed with the same debug certificate for seamless in-place updates.
 
 ## What's New in `v6.0.0` Super Release (`versionCode 20`)
 - **Flagship Redesigned UI & 5 Live Themes:** Added **Ocean Midnight** and **Cyber Emerald** themes, gradient hero storage card with live **RAM / Battery** pills, live **Audio Studio mini-player** bar on `HomeScreen`, **Power Studio** quick-launch grid, and new **Tools → Pro Monitor** (Tab 9) & **Tools → Studio** (Tab 10).

@@ -29,6 +29,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
@@ -87,6 +88,14 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
 
+            <!-- OAuth 2.0 PKCE callback for Google Drive / Dropbox / OneDrive -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="omnivault" android:host="oauth" android:path="/callback" />
+            </intent-filter>
+
             <!-- Android App Launcher Shortcuts -->
             <meta-data
                 android:name="android.app.shortcuts"
@@ -104,6 +113,12 @@
             android:name=".media.AudioPlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!-- v7.0.0 Zero-Dev-Mode Live Screen Mirror Service (MediaProjection) -->
+        <service
+            android:name=".service.ScreenMirrorService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
 
         <!-- v6.0.0 Android Quick Settings Tile -->
         <service

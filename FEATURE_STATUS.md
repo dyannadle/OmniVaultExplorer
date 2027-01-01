@@ -128,7 +128,16 @@ Legend: `planned` | `in progress` | `implemented` | `tested` | `blocked`
 | Flagship UI & 5 Live Themes | implemented | `HomeScreen.kt`, `ToolsScreen.kt`, `StudioAndExtrasTab.kt`, `FilesScreen.kt`, `MoreScreen.kt`, `Theme.kt` | Hero gradient card, mini-player bar, Ocean Midnight & Cyber Emerald themes, Tabs 9 & 10 |
 | `V6SuperReleaseTest` | tested | `app/src/test/.../V6SuperReleaseTest.kt` | Verified 7/7 passing (**56/56 total** via `gradle testDebugUnitTest`) |
 
+## `v7.0.0` Zero-Debug Pro Edition (`versionCode 21`)
+| Feature | Status | Key Files | Notes |
+|---|---|---|---|
+| Bundled Offline ML Kit OCR (Photos + Scanned PDFs + Save PDF) | implemented & tested | `tools/SmartOcrEngine.kt`, `tools/AiAssistantEngine.kt`, `FilesScreen.kt`, `StudioAndExtrasTab.kt` | `text-recognition:16.0.1` bundled inside APK (`READY_OFFLINE`), zero external apps |
+| Google Drive v3, Dropbox v2 & OneDrive Graph v1.0 Clients | implemented & tested | `network/clients/CloudOAuthEngine.kt`, `CloudAccountStore.kt`, `CloudStorageClients.kt`, `ui/components/CloudAccountsDialog.kt` | Full PKCE OAuth 2.0 + Keystore-encrypted tokens; user supplies own free Client ID / App Key |
+| Zero-Dev-Mode Live Screen Mirroring (`MediaProjection`) | implemented & tested | `service/ScreenMirrorService.kt`, `server/LocalTvHttpServer.kt`, `ui/components/ScreenMirrorDialog.kt` | MJPEG `/mirror` & `/api/mirror` stream — zero Dev Mode, zero debugging, banking-safe |
+| Banking-Safe Guard & Zero-Shizuku UX | implemented & tested | `core/BankingSafetyChecker.kt`, `ui/screens/AccessScreen.kt`, `TvShareScreen.kt` | Detects Dev Mode/USB/Wi-Fi debugging, native SAF picker, Shizuku collapsed as optional |
+| `V7ZeroDebugProTest` | tested | `app/src/test/.../V7ZeroDebugProTest.kt` | Verified 6/6 passing (**62/62 total** via `gradle testDebugUnitTest`) |
+
 ## Honest Deferred / External Items
-- **Raster photo/handwriting OCR** (digital PDF text + offline QR/barcode decoding are bundled; raster OCR requires optional ML Kit / Tesseract plugin)
-- **Google Drive / Dropbox / OneDrive OAuth sign-in** (adapter contracts ready; requires registered OAuth Client IDs)
+- **OAuth Client IDs for Google Drive / Dropbox / OneDrive** (full clients are built in; user must register & paste their own free Client ID / App Key inside Cloud Drives — no private secrets are bundled in open builds)
+- **Global `Android/data` & silent system-APK removal** (strictly blocked by Android 11–15+ OS sandbox unless user opts into Root or Shizuku)
 - **Production Play Upload Keystore** (must be generated locally outside Git; VM APK uses shared debug cert for seamless in-place updates)

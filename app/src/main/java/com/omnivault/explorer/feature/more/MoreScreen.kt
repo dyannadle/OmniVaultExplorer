@@ -36,6 +36,8 @@ fun MoreScreen(
     var showShares by remember { mutableStateOf(false) }
     var showDrop by remember { mutableStateOf(false) }
     var showCollections by remember { mutableStateOf(false) }
+    var showMirror by remember { mutableStateOf(false) }
+    var showCloud by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(BgDeep),
@@ -45,7 +47,7 @@ fun MoreScreen(
         item {
             Column {
                 Text("More Tools & Settings", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                Text("OmniVault Explorer v${BuildConfig.VERSION_NAME} (Clean Architecture)", fontSize = 12.sp, color = TextSecondary)
+                Text("OmniVault Explorer v${BuildConfig.VERSION_NAME} (Zero-Debug Pro)", fontSize = 12.sp, color = TextSecondary)
             }
         }
 
@@ -67,10 +69,16 @@ fun MoreScreen(
 
         item { SectionHeader("Network, Cloud & Transfer") }
         item {
+            MoreMenuRow("Live Screen Mirror (No Dev Mode)", "Mirror phone screen live to TV browser • Banking-Safe", Icons.Default.ScreenShare, AccentGreen) { showMirror = true }
+        }
+        item {
+            MoreMenuRow("Cloud Drives (Drive / Dropbox / OneDrive)", "Full REST v2/v3 + PKCE OAuth • Keystore-encrypted tokens", Icons.Default.CloudQueue, AccentCyan) { showCloud = true }
+        }
+        item {
             MoreMenuRow("OmniDrop & LocalSend", "Beam files to TVs, phones & /d short browser link", Icons.Default.SwapHoriz, AccentCyan) { showDrop = true }
         }
         item {
-            MoreMenuRow("SMB / FTP / SFTP Shares", "Connect PC shares, Router USB drives & NAS", Icons.Default.Lan, AccentGreen) { showShares = true }
+            MoreMenuRow("SMB / FTP / SFTP / WebDAV Shares", "Connect PC shares, Router USB drives & NAS", Icons.Default.Lan, AccentGreen) { showShares = true }
         }
         item {
             MoreMenuRow("Network Hub", "Phone FTP Server (2121), LAN Scanner, WoL, Clips", Icons.Default.Router, AccentGreen) { onOpenToolsTab(7) }
@@ -121,6 +129,8 @@ fun MoreScreen(
     if (showGuide) FileManagerHelpDialog { showGuide = false }
     if (showShares) NetworkShareBrowserDialog { showShares = false }
     if (showDrop) LanDropDialog { showDrop = false }
+    if (showMirror) com.omnivault.explorer.ui.components.ScreenMirrorDialog { showMirror = false }
+    if (showCloud) com.omnivault.explorer.ui.components.CloudAccountsDialog { showCloud = false }
     if (showCollections) {
         com.omnivault.explorer.ui.components.CollectionsAndTagsDialog(
             onJumpToFolder = { onOpenRecovery() },

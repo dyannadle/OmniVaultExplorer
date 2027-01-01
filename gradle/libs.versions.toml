@@ -22,6 +22,7 @@ zxing = "3.5.3"
 smbj = "0.13.0"
 commonsNet = "3.11.1"
 jsch = "0.2.18"
+mlkitTextRecognition = "16.0.1"
 junit = "4.13.2"
 
 [libraries]
@@ -62,6 +63,7 @@ zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" 
 smbj = { group = "com.hierynomus", name = "smbj", version.ref = "smbj" }
 commons-net = { group = "commons-net", name = "commons-net", version.ref = "commonsNet" }
 jsch = { group = "com.github.mwiede", name = "jsch", version.ref = "jsch" }
+mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextRecognition" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
