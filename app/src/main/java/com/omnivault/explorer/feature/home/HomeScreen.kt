@@ -16,8 +16,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -25,9 +27,13 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.omnivault.explorer.OmniVaultApp
 import com.omnivault.explorer.core.FileUtils
+import com.omnivault.explorer.media.AudioPlaybackService
 import com.omnivault.explorer.server.LocalFtpServer
 import com.omnivault.explorer.server.TvServerService
+import com.omnivault.explorer.tools.SystemMonitorEngine
+import com.omnivault.explorer.ui.components.MediaStudioDialog
 import com.omnivault.explorer.ui.theme.*
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
@@ -40,14 +46,34 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
+    val context = LocalContext.current
     val ui by viewModel.uiState.collectAsState()
     val prefs by viewModel.userPreferences.collectAsState()
     val roomFavs by viewModel.roomFavorites.collectAsState()
     val tvState by TvServerService.state.collectAsState()
     val ftpState by LocalFtpServer.state.collectAsState()
+    val audioState by AudioPlaybackService.state.collectAsState()
     val shizukuState by OmniVaultApp.instance.shizukuBridge.state.collectAsState()
     val bookmarks by OmniVaultApp.instance.bookmarksStore.bookmarks.collectAsState()
     val rootDetected = remember { OmniVaultApp.instance.storageRepository.isRootAvailable() }
+
+    var showMiniPlayerDialog by remember { mutableStateOf(false) }
+    var ramSummary by remember { mutableStateOf("RAM --") }
+    var batterySummary by remember { mutableStateOf("Battery --") }
+    var batteryPct by remember { mutableStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            val mem = SystemMonitorEngine.readMemorySnapshot(context)
+            val usedRam = (mem.totalMem - mem.availMem).coerceAtLeast(0L)
+            val ramPct = if (mem.totalMem > 0L) ((usedRam * 100L) / mem.totalMem).toInt() else 0
+            ramSummary = "$ramPct% (${FileUtils.formatBytes(mem.availMem)} free)"
+            val bat = SystemMonitorEngine.readBatteryHealth(context)
+            batteryPct = bat.levelPct
+            batterySummary = "${bat.levelPct}% • ${bat.temperatureC}°C"
+            delay(4000L)
+        }
+    }
 
     LaunchedEffect(shizukuState.status) {
         viewModel.refresh(
@@ -73,7 +99,15 @@ fun HomeScreen(
                         Icon(Icons.Default.Menu, contentDescription = "Open drawer", tint = TextPrimary)
                     }
                     Column {
-                        Text("OmniVault Explorer", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("OmniVault Explorer", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            Surface(
+                                color = AccentCyan.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text("v6", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = AccentCyan, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
+                            }
+                        }
                         Text(ui.accessSummary, fontSize = 11.sp, color = if (ui.hasAllFilesAccess) AccentGreen else AccentAmber)
                     }
                 }
@@ -86,6 +120,48 @@ fun HomeScreen(
                     }
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Default.Settings, contentDescription = "Settings", tint = TextSecondary)
+                    }
+                }
+            }
+        }
+
+        // Live Mini Audio Player (appears whenever AudioPlaybackService holds a track)
+        audioState.currentTrack?.let { track ->
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = SurfaceCard,
+                    border = BorderStroke(1.dp, AccentViolet.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth().clickable { showMiniPlayerDialog = true }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .background(Brush.horizontalGradient(listOf(AccentViolet.copy(alpha = 0.18f), Color.Transparent)))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.size(36.dp).background(AccentViolet.copy(alpha = 0.25f), RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.MusicNote, null, tint = AccentViolet, modifier = Modifier.size(20.dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(track.title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Audio Studio • Tap for 5-band EQ & Queue", fontSize = 10.sp, color = TextSecondary, maxLines = 1)
+                        }
+                        IconButton(onClick = { AudioPlaybackService.sendAction(context, AudioPlaybackService.ACTION_TOGGLE) }) {
+                            Icon(
+                                if (audioState.isPlaying) Icons.Default.PauseCircle else Icons.Default.PlayCircle,
+                                contentDescription = "Play or pause",
+                                tint = AccentViolet,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                        IconButton(onClick = { AudioPlaybackService.sendAction(context, AudioPlaybackService.ACTION_NEXT) }) {
+                            Icon(Icons.Default.SkipNext, contentDescription = "Next track", tint = TextPrimary)
+                        }
                     }
                 }
             }
@@ -113,34 +189,54 @@ fun HomeScreen(
             }
         }
 
-        // Storage Overview Card (real StatFs!)
+        // Flagship Gradient Hero Storage Card (real StatFs!)
         item {
             val pct = (ui.usedFraction * 100).toInt()
+            val accentBar = if (pct > 85) AccentRose else if (pct > 70) AccentAmber else AccentCyan
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = SurfaceCard,
-                border = BorderStroke(1.dp, BorderSubtle),
+                border = BorderStroke(1.dp, accentBar.copy(alpha = 0.4f)),
                 modifier = Modifier.fillMaxWidth().clickable { onOpenStorage() }
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.Storage, null, tint = AccentCyan)
-                            Text("Internal Storage", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary)
-                        }
-                        Text("$pct% used", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (pct > 85) AccentRose else AccentCyan)
-                    }
-                    Box(modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp)).background(SurfaceElevated)) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(ui.usedFraction)
-                                .fillMaxHeight()
-                                .background(if (pct > 85) AccentRose else if (pct > 70) AccentAmber else AccentCyan, RoundedCornerShape(999.dp))
+                Box(
+                    modifier = Modifier.background(
+                        Brush.linearGradient(
+                            listOf(accentBar.copy(alpha = 0.18f), AccentViolet.copy(alpha = 0.10f), Color.Transparent)
                         )
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Used: ${FileUtils.formatBytes(ui.usedBytes)} / ${FileUtils.formatBytes(ui.totalBytes)}", fontSize = 11.sp, color = TextSecondary)
-                        Text("${FileUtils.formatBytes(ui.freeBytes)} free", fontSize = 11.sp, color = AccentGreen, fontWeight = FontWeight.SemiBold)
+                    )
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(
+                                    modifier = Modifier.size(36.dp).background(accentBar.copy(alpha = 0.18f), RoundedCornerShape(10.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Storage, null, tint = accentBar, modifier = Modifier.size(20.dp))
+                                }
+                                Column {
+                                    Text("Internal Storage", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary)
+                                    Text("${FileUtils.formatBytes(ui.usedBytes)} of ${FileUtils.formatBytes(ui.totalBytes)} used", fontSize = 11.sp, color = TextSecondary)
+                                }
+                            }
+                            Surface(color = accentBar.copy(alpha = 0.18f), shape = RoundedCornerShape(999.dp)) {
+                                Text("$pct%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accentBar, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                            }
+                        }
+                        Box(modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(999.dp)).background(SurfaceElevated)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(ui.usedFraction)
+                                    .fillMaxHeight()
+                                    .background(Brush.horizontalGradient(listOf(accentBar, AccentViolet)), RoundedCornerShape(999.dp))
+                            )
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            HeroPill("Free", FileUtils.formatBytes(ui.freeBytes), AccentGreen)
+                            HeroPill("RAM", ramSummary, AccentCyan)
+                            HeroPill("Battery", batterySummary, if (batteryPct < 20) AccentRose else AccentAmber)
+                        }
                     }
                 }
             }
@@ -251,6 +347,33 @@ fun HomeScreen(
             }
         }
 
+        // Power Studio Quick-Launch Grid (v6.0.0)
+        if (prefs.homeShowSuggestedTools) {
+            item {
+                Text("Power Studio & Super Tools", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextPrimary)
+                Spacer(Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SuggestedToolCard("Audio Studio", "EQ, Queue, Sleep", Icons.Default.Equalizer, AccentViolet, Modifier.weight(1f)) { onOpenToolsTab(10) }
+                    SuggestedToolCard("Pro Monitor", "RAM, Net, Sensors", Icons.Default.Speed, AccentGreen, Modifier.weight(1f)) { onOpenToolsTab(9) }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SuggestedToolCard("Folder Diff", "Compare & Convert", Icons.Default.CompareArrows, AccentAmber, Modifier.weight(1f)) { onOpenToolsTab(10) }
+                    SuggestedToolCard("AI & Auto", "Search, Q&A, Rules", Icons.Default.AutoAwesome, AccentCyan, Modifier.weight(1f)) { onOpenToolsTab(8) }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SuggestedToolCard("Network Hub", "FTP, Scan, WoL", Icons.Default.Lan, AccentGreen, Modifier.weight(1f)) { onOpenToolsTab(7) }
+                    SuggestedToolCard("Private Vault", "AES-256 lock", Icons.Default.Lock, AccentViolet, Modifier.weight(1f)) { onOpenToolsTab(3) }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SuggestedToolCard("Utilities", "PDF, Speed, Hash", Icons.Default.Build, AccentCyan, Modifier.weight(1f)) { onOpenToolsTab(6) }
+                    SuggestedToolCard("Backup & Sync", "Scheduled jobs", Icons.Default.Sync, AccentAmber, Modifier.weight(1f)) { onOpenToolsTab(5) }
+                }
+            }
+        }
+
         // Recent Files (real accessible files; private vault excluded!)
         if (prefs.homeShowRecents) {
             item {
@@ -298,24 +421,19 @@ fun HomeScreen(
                 }
             }
         }
-
-        // Suggested Tools
-        if (prefs.homeShowSuggestedTools) {
-            item {
-                Text("Suggested Tools", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextPrimary)
-                Spacer(Modifier.height(6.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SuggestedToolCard("Network Hub", "FTP, Scan, WoL", Icons.Default.Lan, AccentGreen, Modifier.weight(1f)) { onOpenToolsTab(7) }
-                    SuggestedToolCard("Utilities", "PDF, Speed, Hash", Icons.Default.Build, AccentCyan, Modifier.weight(1f)) { onOpenToolsTab(6) }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SuggestedToolCard("Private Vault", "AES-256 lock", Icons.Default.Lock, AccentViolet, Modifier.weight(1f)) { onOpenToolsTab(3) }
-                    SuggestedToolCard("Backup & Sync", "Scheduled jobs", Icons.Default.Sync, AccentAmber, Modifier.weight(1f)) { onOpenToolsTab(5) }
-                }
-            }
-        }
         item { Spacer(Modifier.height(12.dp)) }
+    }
+
+    if (showMiniPlayerDialog) {
+        MediaStudioDialog(onDismiss = { showMiniPlayerDialog = false })
+    }
+}
+
+@Composable
+private fun HeroPill(label: String, value: String, color: Color) {
+    Column {
+        Text(label, fontSize = 9.sp, color = TextSecondary)
+        Text(value, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -331,11 +449,16 @@ private fun SuggestedToolCard(
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = SurfaceCard,
-        border = BorderStroke(1.dp, BorderSubtle),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
         modifier = modifier.clickable { onClick() }
     ) {
         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(icon, null, tint = accent, modifier = Modifier.size(22.dp))
+            Box(
+                modifier = Modifier.size(32.dp).background(accent.copy(alpha = 0.14f), RoundedCornerShape(9.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, null, tint = accent, modifier = Modifier.size(18.dp))
+            }
             Column {
                 Text(title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1)
                 Text(subtitle, fontSize = 10.sp, color = TextSecondary, maxLines = 1)

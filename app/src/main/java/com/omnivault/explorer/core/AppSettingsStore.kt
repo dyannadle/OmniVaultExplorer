@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class AppThemeMode(val label: String, val subtitle: String) {
     SLATE("Slate Dark", "Deep navy dashboard theme"),
     AMOLED("AMOLED Black", "Pure #000000 battery-saving dark"),
+    OCEAN("Ocean Midnight", "Deep indigo with electric aqua & rose accents"),
+    EMERALD("Cyber Emerald", "Carbon dark with neon emerald & amber accents"),
     LIGHT_YOU("Light Material You", "Dynamic light colors (Android 12+)")
 }
 

@@ -87,6 +87,12 @@ fun MoreScreen(
             MoreMenuRow("Backup & Sync", "Scheduled WorkManager folder backup jobs", Icons.Default.Sync, AccentCyan) { onOpenToolsTab(5) }
         }
         item {
+            MoreMenuRow("Studio & Diff (v6.0)", "Audio EQ, Photo Editor, Folder Diff, Batch Convert, TV Slideshow, QR & PDF Text", Icons.Default.Equalizer, AccentViolet) { onOpenToolsTab(10) }
+        }
+        item {
+            MoreMenuRow("Pro System Monitor", "Live RAM/Heap/Net speeds, Battery Health, Sensors, Password Gen", Icons.Default.Speed, AccentGreen) { onOpenToolsTab(9) }
+        }
+        item {
             MoreMenuRow("AI & Automation", "NL search, doc summary/Q&A, tag suggestions & approval rules", Icons.Default.AutoAwesome, AccentCyan) { onOpenToolsTab(8) }
         }
         item {
@@ -101,7 +107,7 @@ fun MoreScreen(
             MoreMenuRow("Permissions & Access Engine", "Storage, Media, Shizuku, Root & Capability Matrix", Icons.Default.Security, AccentGreen) { onOpenPermissions() }
         }
         item {
-            MoreMenuRow("Settings & Appearance", "Slate Dark, AMOLED Black, Light Material You, TV Mode", Icons.Default.Settings, AccentCyan) { onOpenSettings() }
+            MoreMenuRow("Settings & Appearance", "Slate Dark, AMOLED, Ocean Midnight, Cyber Emerald, Light Material You & TV Mode", Icons.Default.Settings, AccentCyan) { onOpenSettings() }
         }
         item {
             MoreMenuRow("Complete Feature Guide (14 Topics)", "Searchable step-by-step instructions", Icons.AutoMirrored.Filled.MenuBook, AccentAmber) { showGuide = true }

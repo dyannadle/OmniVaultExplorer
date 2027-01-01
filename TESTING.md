@@ -69,6 +69,14 @@ gradle assembleDebug --no-daemon
   - Crash log secret redaction (`password=`, `token=`, `pin=`, `Bearer`) & 8 KB truncation
   - Rolling 5-entry crash history retention
   - Responsive layout breakpoints (`COMPACT`/`MEDIUM`/`EXPANDED`), grid columns, padding, & touch-target checks
+- `app/src/test/java/com/omnivault/explorer/V6SuperReleaseTest.kt` (**7/7 passing — 56/56 total**):
+  - `SubtitleParser` `.srt` & short `.vtt` parsing, tag stripping, binary search, and timestamp formatting
+  - `FolderDiffEngine` SHA-256 comparison (`IDENTICAL`/`MODIFIED`/`ONLY_LEFT`/`ONLY_RIGHT`) and safe side copy
+  - `BatchConverter` RFC-4180 CSV→JSON, Markdown→HTML escaping, and strong password generation
+  - `ResumableTransferEngine` 256 KB chunk pause (`.ovpart`/`.ovmeta`), resume from checkpoint, SHA-256 verify, and ETA calculation
+  - `SmartOcrEngine` uncompressed & FlateDecode digital PDF literal text extraction
+  - `LocalHotspotInfo.wifiQrPayload` escaping & inactive empty-string guard
+  - `SqliteInspector.isSafeReadOnlyQuery` blocking mutating/chained SQL statements
 
 ## Planned Test Suites (Phase 10 Release)
 - Room DAO migration & CRUD instrumentation tests

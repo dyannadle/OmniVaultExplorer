@@ -1,4 +1,4 @@
-# OmniVault Explorer / File Manager Pro (`v5.0.0`)
+# OmniVault Explorer / File Manager Pro (`v6.0.0`)
 
 Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Hilt**, **Room**, **DataStore**, **Navigation Compose**, and **WorkManager**.
 
@@ -6,13 +6,22 @@ Modern offline-first Android file explorer built with **Kotlin**, **Jetpack Comp
 - **[RELEASE_NOTES_v5.0.0.md](RELEASE_NOTES_v5.0.0.md)** — `v5.0.0` release highlights, closed testing, staged rollout & signing guide
 - **[PRIVACY_POLICY.md](PRIVACY_POLICY.md)** — Offline-first zero-telemetry privacy policy
 - **[PLAY_LISTING.md](PLAY_LISTING.md)** — Google Play listing draft, Data Safety answers & permission declarations
-- **[FEATURE_STATUS.md](FEATURE_STATUS.md)** — Honest tracker across Phases 1–10
+- **[FEATURE_STATUS.md](FEATURE_STATUS.md)** — Honest tracker across Phases 1–10 & v6.0.0 Super Release
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** — Package layers, DI flow, and design decisions
 - **[PERMISSIONS.md](PERMISSIONS.md)** — Android-version behavior, fallbacks, and Play policy notes
 - **[SECURITY.md](SECURITY.md)** — Vault encryption, path traversal safety, and privacy boundaries
 - **[SECURITY_REVIEW.md](SECURITY_REVIEW.md)** — Phase 9 RC security, performance & compatibility audit
-- **[TESTING.md](TESTING.md)** — Test commands and verified coverage (`49/49` unit tests passing)
+- **[TESTING.md](TESTING.md)** — Test commands and verified coverage (`56/56` unit tests passing)
 - **[CHANGELOG.md](CHANGELOG.md)** — Milestone history
+
+## What's New in `v6.0.0` Super Release (`versionCode 20`)
+- **Flagship Redesigned UI & 5 Live Themes:** Added **Ocean Midnight** and **Cyber Emerald** themes, gradient hero storage card with live **RAM / Battery** pills, live **Audio Studio mini-player** bar on `HomeScreen`, **Power Studio** quick-launch grid, and new **Tools → Pro Monitor** (Tab 9) & **Tools → Studio** (Tab 10).
+- **Complete Media & Audio Studio:** Background foreground `AudioPlaybackService` (`MediaSession`, Queue, Shuffle, Repeat, Sleep Timer, 5-band hardware EQ), `PhotoEditorDialog` (Rotate/Flip/Crop/7 Filters/Brightness/Contrast/Save-As-Copy), and **PiP + `.srt`/`.vtt` companion subtitle overlay** in `VideoPlayerDialog`.
+- **Super File Power Pack:** `FolderDiffDialog` (SHA-256 compare + safe copy), `SqliteViewerDialog` (read-only SQL + CSV export), `CodeEditorDialog` (Find/Replace, `.bak` backup, Print), sandboxed `WebMarkupPreviewDialog`, and `BatchConverterDialog` (JPG/WEBP/PNG, CSV→JSON, TXT/MD→HTML).
+- **Pro Android Utility Suite:** `SplitApkManager` (inspect/extract `.apks`/`.xapk`/`.apkm` + `PackageInstaller` session install), live `ProUtilityHubTab` (RAM/Heap/TX/RX, Battery Health, Hardware Sensors, Password Gen, Byte/Base Converter), and Android **Quick Settings Tile** (`ClipboardQuickTileService`).
+- **Next-Level Transfer & TV:** `ResumableTransferEngine` (256 KB `.ovpart`/`.ovmeta` resume + ETA + SHA-256 verification), `HotspotP2pHelper` (`LocalOnlyHotspot` + Wi-Fi Join QR), and `TvSlideshowDialog`.
+- **Offline QR/Barcode, Digital PDF Text, Widget & Shortcuts:** `SmartOcrEngine` (offline `zxing-core` QR/Barcode decoder + literal/FlateDecode digital PDF text extractor), Home-Screen Storage/TV Widget, App Launcher Shortcuts, and `requireCharging`/`requireWifiOnly` sync constraints.
+- **Verified Build:** `56/56` unit tests passing (`0` failures, `0` errors), signed with the same debug certificate for seamless in-place updates.
 
 ## What's New in Phase 10 (`v5.0.0`)
 - **Production Release Package:** Complete [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md), [`PLAY_LISTING.md`](PLAY_LISTING.md), [`RELEASE_NOTES_v5.0.0.md`](RELEASE_NOTES_v5.0.0.md), updated [`PERMISSIONS.md`](PERMISSIONS.md), and production R8 keep rules (`app/proguard-rules.pro`).

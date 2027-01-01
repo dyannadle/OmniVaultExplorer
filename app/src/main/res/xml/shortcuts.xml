@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@android:drawable/ic_menu_share"
+        android:shortcutId="tv_drop"
+        android:shortcutShortLabel="@string/shortcut_tv_drop">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.omnivault.explorer.MainActivity"
+            android:targetPackage="com.omnivault.explorer">
+            <extra android:name="extra_open_tv_drop" android:value="true" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@android:drawable/ic_lock_lock"
+        android:shortcutId="vault"
+        android:shortcutShortLabel="@string/shortcut_vault">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.omnivault.explorer.MainActivity"
+            android:targetPackage="com.omnivault.explorer">
+            <extra android:name="extra_open_tools_tab" android:value="3" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@android:drawable/ic_menu_sort_by_size"
+        android:shortcutId="storage_intel"
+        android:shortcutShortLabel="@string/shortcut_storage">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.omnivault.explorer.MainActivity"
+            android:targetPackage="com.omnivault.explorer">
+            <extra android:name="extra_open_tools_tab" android:value="0" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@android:drawable/ic_media_play"
+        android:shortcutId="studio"
+        android:shortcutShortLabel="@string/shortcut_studio">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.omnivault.explorer.MainActivity"
+            android:targetPackage="com.omnivault.explorer">
+            <extra android:name="extra_open_tools_tab" android:value="10" />
+        </intent>
+    </shortcut>
+</shortcuts>

@@ -50,10 +50,15 @@ import com.omnivault.explorer.core.*
 import com.omnivault.explorer.server.TvServerService
 import com.omnivault.explorer.shizuku.ShizukuStatus
 import com.omnivault.explorer.tools.ArchiveManager
+import com.omnivault.explorer.tools.BatchConverter
+import com.omnivault.explorer.tools.SmartOcrEngine
+import com.omnivault.explorer.tools.SplitApkManager
 import com.omnivault.explorer.tools.TarGzipManager
 import com.omnivault.explorer.ui.components.*
 import com.omnivault.explorer.ui.theme.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URLEncoder
 import java.util.UUID
@@ -160,6 +165,13 @@ fun FilesScreen(
     var checksumTarget by remember { mutableStateOf<Pair<FileEntry, File?>?>(null) }
     var statsEntry by remember { mutableStateOf<FileEntry?>(null) }
     var zipViewFile by remember { mutableStateOf<File?>(null) }
+    var audioStudioTarget by remember { mutableStateOf<Pair<List<File>, Int>?>(null) }
+    var photoEditTarget by remember { mutableStateOf<File?>(null) }
+    var codeEditTarget by remember { mutableStateOf<File?>(null) }
+    var sqliteViewTarget by remember { mutableStateOf<File?>(null) }
+    var markupViewTarget by remember { mutableStateOf<File?>(null) }
+    var batchConvertTarget by remember { mutableStateOf<List<File>?>(null) }
+    var extractedInfoDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val volumes = remember(refreshTick) { repo.getStorageVolumes() }
     val isCurrentBookmarked = bookmarks.any { it.path == currentPath }
@@ -738,6 +750,15 @@ fun FilesScreen(
                         BatchActionChip(Icons.Default.CollectionsBookmark, "Tag", tint = AccentViolet) {
                             organizeTargetEntries = picked
                         }
+                        BatchActionChip(Icons.Default.Transform, "Convert", tint = AccentGreen) {
+                            val localFiles = picked.filter { !it.isDirectory && it.source == FileSource.LOCAL }.map { File(it.path) }
+                            if (localFiles.isNotEmpty()) {
+                                batchConvertTarget = localFiles
+                                selectedPaths = emptySet()
+                            } else {
+                                Toast.makeText(context, "Select local files to batch convert", Toast.LENGTH_SHORT).show()
+                            }
+                        }
                         BatchActionChip(Icons.Default.DeleteOutline, "Trash", tint = AccentAmber) {
                             runBatchTrash(picked)
                         }
@@ -1006,6 +1027,17 @@ fun FilesScreen(
                             }
                         }
                         if (FileUtils.isAudio(entry.name)) {
+                            ActionRow(Icons.Default.Equalizer, "Play in Audio Studio (Queue + 5-band EQ)", tint = AccentViolet) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { staged ->
+                                    val siblings = displayedEntries
+                                        .filter { !it.isDirectory && it.source == FileSource.LOCAL && FileUtils.isAudio(it.name) }
+                                        .map { File(it.path) }
+                                    val queue = if (siblings.any { it.absolutePath == staged.absolutePath }) siblings else listOf(staged)
+                                    val idx = queue.indexOfFirst { it.absolutePath == staged.absolutePath }.coerceAtLeast(0)
+                                    audioStudioTarget = queue to idx
+                                }
+                            }
                             ActionRow(Icons.Default.MusicNote, "Play Audio (in-app)", tint = AccentViolet) {
                                 actionEntry = null
                                 stageEntryForLocalAction(entry) { audioViewTarget = it to entry.name }
@@ -1020,6 +1052,23 @@ fun FilesScreen(
                                 actionEntry = null
                                 stageEntryForLocalAction(entry) { imageViewTarget = it to entry.name }
                             }
+                            ActionRow(Icons.Default.Tune, "Photo Editor (Crop, 7 Filters, Rotate)", tint = AccentGreen) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { photoEditTarget = it }
+                            }
+                            ActionRow(Icons.Default.QrCodeScanner, "Scan QR / Barcode in Image (Offline)", tint = AccentCyan) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { staged ->
+                                    scope.launch {
+                                        val res = withContext(Dispatchers.IO) { SmartOcrEngine.decodeBarcodeOrQrFromImage(staged) }
+                                        res.onSuccess { text ->
+                                            extractedInfoDialog = "QR / Barcode: ${entry.name}" to text
+                                        }.onFailure { err ->
+                                            Toast.makeText(context, "No QR/barcode found: ${err.message}", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }
+                            }
                             ActionRow(Icons.Default.Cast, "Cast Image to TV", tint = AccentGreen) {
                                 actionEntry = null
                                 stageEntryForLocalAction(entry) { castFileTarget = it to entry.name }
@@ -1029,6 +1078,40 @@ fun FilesScreen(
                             ActionRow(Icons.Default.Android, "Inspect / Install / Uninstall APK", tint = AccentGreen) {
                                 actionEntry = null
                                 stageEntryForLocalAction(entry) { apkInspectTarget = it }
+                            }
+                        }
+                        if (SplitApkManager.isSplitBundle(entry.name)) {
+                            ActionRow(Icons.Default.Inventory2, "Install Split-APK Bundle (.apks/.xapk)", tint = AccentGreen) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { staged ->
+                                    scope.launch {
+                                        val res = SplitApkManager.installSplitBundle(context, staged)
+                                        res.onSuccess { msg ->
+                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                        }.onFailure { err ->
+                                            Toast.makeText(context, "Split-APK install failed: ${err.message}", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        val lowName = entry.name.lowercase()
+                        if (lowName.endsWith(".db") || lowName.endsWith(".sqlite") || lowName.endsWith(".sqlite3")) {
+                            ActionRow(Icons.Default.Storage, "SQLite Inspector (Read-Only)", tint = AccentCyan) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { sqliteViewTarget = it }
+                            }
+                        }
+                        if (BatchConverter.isMarkupPreviewable(entry.name)) {
+                            ActionRow(Icons.Default.Web, "Live HTML / XML / SVG Preview", tint = AccentAmber) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { markupViewTarget = it }
+                            }
+                        }
+                        if (BatchConverter.isCodeOrMarkup(entry.name)) {
+                            ActionRow(Icons.Default.Code, "Code Editor (Find/Replace, .bak, Print)", tint = AccentCyan) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { codeEditTarget = it }
                             }
                         }
                         if (FileUtils.isTextLike(entry.name)) {
@@ -1085,6 +1168,20 @@ fun FilesScreen(
                             ActionRow(Icons.Default.PictureAsPdf, "Open in Built-in PDF Viewer", tint = AccentRose) {
                                 actionEntry = null
                                 stageEntryForLocalAction(entry) { pdfViewTarget = it }
+                            }
+                            ActionRow(Icons.Default.TextSnippet, "Extract Digital PDF Text (Offline)", tint = AccentAmber) {
+                                actionEntry = null
+                                stageEntryForLocalAction(entry) { staged ->
+                                    scope.launch {
+                                        val txt = withContext(Dispatchers.IO) {
+                                            runCatching { SmartOcrEngine.extractLiteralPdfText(staged.readBytes()) }.getOrDefault("")
+                                        }
+                                        val body = txt.ifBlank {
+                                            "No digital text operators found. Note: scanned image PDFs require an optional ML Kit / Tesseract OCR plugin."
+                                        }
+                                        extractedInfoDialog = "PDF Text: ${entry.name}" to body
+                                    }
+                                }
                             }
                         }
                         if (entry.name.endsWith(".zip", ignoreCase = true)) {
@@ -1520,6 +1617,57 @@ fun FilesScreen(
     imageViewTarget?.let { (f, title) -> ImagePreviewDialog(f, title) { imageViewTarget = null } }
     videoViewTarget?.let { (f, title) -> VideoPlayerDialog(file = f, titleOverride = title) { videoViewTarget = null } }
     audioViewTarget?.let { (f, title) -> AudioPlayerDialog(file = f, titleOverride = title) { audioViewTarget = null } }
+    audioStudioTarget?.let { (queue, idx) ->
+        MediaStudioDialog(initialFiles = queue, startIndex = idx, onDismiss = { audioStudioTarget = null })
+    }
+    photoEditTarget?.let { img ->
+        PhotoEditorDialog(
+            imageFile = img,
+            onSaved = { saved ->
+                Toast.makeText(context, "Saved copy: ${saved.name}", Toast.LENGTH_LONG).show()
+                refreshTick++
+            },
+            onDismiss = { photoEditTarget = null }
+        )
+    }
+    codeEditTarget?.let { file ->
+        CodeEditorDialog(file = file, onSaved = { refreshTick++ }, onDismiss = { codeEditTarget = null })
+    }
+    sqliteViewTarget?.let { db ->
+        SqliteViewerDialog(dbFile = db, onDismiss = { sqliteViewTarget = null })
+    }
+    markupViewTarget?.let { file ->
+        WebMarkupPreviewDialog(file = file, onDismiss = { markupViewTarget = null })
+    }
+    batchConvertTarget?.let { files ->
+        BatchConverterDialog(files = files, onDone = { refreshTick++ }, onDismiss = { batchConvertTarget = null })
+    }
+    extractedInfoDialog?.let { (title, body) ->
+        val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+        AlertDialog(
+            onDismissRequest = { extractedInfoDialog = null },
+            containerColor = SurfaceCard,
+            title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary) },
+            text = {
+                Text(
+                    body,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    color = TextPrimary,
+                    modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    clip.setText(androidx.compose.ui.text.AnnotatedString(body))
+                    Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                }) { Text("Copy") }
+            },
+            dismissButton = {
+                TextButton(onClick = { extractedInfoDialog = null }) { Text("Close") }
+            }
+        )
+    }
     castFileTarget?.let { (f, title) -> CastToDeviceDialog(file = f, titleOverride = title, onDismiss = { castFileTarget = null }) }
     apkInspectTarget?.let { apk -> ApkInspectorDialog(apkFile = apk, onDone = { refreshTick++ }, onDismiss = { apkInspectTarget = null }) }
     deleteFailureInfo?.let { (failedEntry, details) ->

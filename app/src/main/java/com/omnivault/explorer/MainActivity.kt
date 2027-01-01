@@ -59,6 +59,7 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var permissionStatusManager: PermissionStatusManager
 
     private var openTvRequested = mutableStateOf(false)
+    private var openToolsTabRequested = mutableStateOf<Int?>(null)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -129,6 +130,15 @@ class MainActivity : FragmentActivity() {
                         }
                     }
 
+                    LaunchedEffect(openToolsTabRequested.value) {
+                        val targetTab = openToolsTabRequested.value
+                        if (targetTab != null) {
+                            toolsInitialTab = targetTab
+                            navController.navigate(AppRoutes.TOOLS) { launchSingleTop = true }
+                            openToolsTabRequested.value = null
+                        }
+                    }
+
                     val navigatePrimary: (String) -> Unit = { route ->
                         navController.navigate(route) {
                             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
@@ -179,6 +189,8 @@ class MainActivity : FragmentActivity() {
                                     DrawerNavEntry("Private Vault", Icons.Default.Lock) { scope.launch { drawerState.close() }; openTools(3) }
                                     DrawerNavEntry("System / Root APKs", Icons.Default.Android) { scope.launch { drawerState.close() }; openTools(1) }
                                     DrawerNavEntry("Backup & Sync", Icons.Default.Sync) { scope.launch { drawerState.close() }; openTools(5) }
+                                    DrawerNavEntry("Studio & Diff (v6.0)", Icons.Default.Equalizer) { scope.launch { drawerState.close() }; openTools(10) }
+                                    DrawerNavEntry("Pro System Monitor", Icons.Default.Speed) { scope.launch { drawerState.close() }; openTools(9) }
                                     DrawerNavEntry("Network Hub (FTP/Scan)", Icons.Default.Lan) { scope.launch { drawerState.close() }; openTools(7) }
                                     DrawerNavEntry("Utilities", Icons.Default.Build) { scope.launch { drawerState.close() }; openTools(6) }
                                     HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(vertical = 4.dp))
@@ -323,13 +335,23 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handleIncomingShare(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+        if (intent == null) return
+        if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
             if (!sharedText.isNullOrBlank()) {
                 OmniVaultApp.instance.linkBridgeStore.addItem(sharedText, "Phone")
                 Toast.makeText(this, "Sent link to TV Bridge!", Toast.LENGTH_LONG).show()
                 openTvRequested.value = true
             }
+        }
+        val openDrop = intent.getBooleanExtra("extra_open_tv_drop", false) ||
+            intent.extras?.get("extra_open_tv_drop")?.toString()?.equals("true", ignoreCase = true) == true
+        if (openDrop) {
+            openTvRequested.value = true
+        }
+        val targetTab = intent.extras?.get("extra_open_tools_tab")?.toString()?.toIntOrNull()
+        if (targetTab != null && targetTab in 0..10) {
+            openToolsTabRequested.value = targetTab
         }
     }
 

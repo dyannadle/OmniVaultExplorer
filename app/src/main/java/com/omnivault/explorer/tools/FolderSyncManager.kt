@@ -25,6 +25,8 @@ data class SyncProfile(
     val intervalHours: Long = 12L,
     val deleteMissing: Boolean = false,
     val enabled: Boolean = true,
+    val requireCharging: Boolean = false,
+    val requireWifiOnly: Boolean = false,
     val lastRunAt: Long = 0L,
     val lastStatus: String = "Never synced",
     val lastFilesCopied: Int = 0
@@ -49,6 +51,8 @@ class FolderSyncStore(private val context: Context) {
                     intervalHours = o.optLong("intervalHours", 12L).coerceAtLeast(1L),
                     deleteMissing = o.optBoolean("deleteMissing", false),
                     enabled = o.optBoolean("enabled", true),
+                    requireCharging = o.optBoolean("requireCharging", false),
+                    requireWifiOnly = o.optBoolean("requireWifiOnly", false),
                     lastRunAt = o.optLong("lastRunAt", 0L),
                     lastStatus = o.optString("lastStatus", "Never synced"),
                     lastFilesCopied = o.optInt("lastFilesCopied", 0)
@@ -71,6 +75,8 @@ class FolderSyncStore(private val context: Context) {
                     put("intervalHours", p.intervalHours)
                     put("deleteMissing", p.deleteMissing)
                     put("enabled", p.enabled)
+                    put("requireCharging", p.requireCharging)
+                    put("requireWifiOnly", p.requireWifiOnly)
                     put("lastRunAt", p.lastRunAt)
                     put("lastStatus", p.lastStatus)
                     put("lastFilesCopied", p.lastFilesCopied)
@@ -105,7 +111,15 @@ class FolderSyncStore(private val context: Context) {
             return
         }
         val shortestHours = enabled.minOf { it.intervalHours }.coerceAtLeast(1L)
-        val req = PeriodicWorkRequestBuilder<FolderSyncWorker>(shortestHours, TimeUnit.HOURS).build()
+        val anyCharging = enabled.any { it.requireCharging }
+        val anyWifi = enabled.any { it.requireWifiOnly }
+        val constraints = androidx.work.Constraints.Builder().apply {
+            if (anyCharging) setRequiresCharging(true)
+            if (anyWifi) setRequiredNetworkType(androidx.work.NetworkType.UNMETERED)
+        }.build()
+        val req = PeriodicWorkRequestBuilder<FolderSyncWorker>(shortestHours, TimeUnit.HOURS)
+            .setConstraints(constraints)
+            .build()
         wm.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, req)
     }
 

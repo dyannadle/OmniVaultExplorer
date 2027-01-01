@@ -117,8 +117,18 @@ Legend: `planned` | `in progress` | `implemented` | `tested` | `blocked`
 | Release Notes, Closed Testing & Rollout Plan | implemented | `RELEASE_NOTES_v5.0.0.md`, `CHANGELOG.md`, `README.md` | 10%→25%→50%→100% staged rollout + production keystore signing instructions |
 | Full Automated Test Suite | tested | `app/src/test/.../Phase1..9*.kt` | 49/49 passing via `gradle testDebugUnitTest` |
 
+## `v6.0.0` Super Release (`versionCode 20`)
+| Feature | Status | Key Files | Notes |
+|---|---|---|---|
+| Media & Audio Studio + PiP + Subtitles | implemented & tested | `media/AudioPlaybackService.kt`, `media/SubtitleParser.kt`, `ui/components/MediaStudioDialog.kt`, `PhotoEditorDialog.kt`, `FileDialogs.kt` | Foreground `MediaSession`, 5-band EQ, queue, sleep timer, 7-filter Photo Editor, PiP + `.srt`/`.vtt` overlay |
+| Power File Pack (Diff, SQLite, Code, Web, Convert) | implemented & tested | `tools/FolderDiffEngine.kt`, `SqliteInspector.kt`, `BatchConverter.kt`, `ui/components/PowerFileViewers.kt` | SHA-256 diff, read-only SQLite, Find/Replace code editor, sandboxed HTML/SVG preview, batch conversion |
+| Pro Android Suite (Split-APK, Monitor, QS Tile) | implemented | `tools/SplitApkManager.kt`, `SystemMonitorEngine.kt`, `service/ClipboardQuickTileService.kt`, `ui/components/ProUtilityHubTab.kt` | `.apks`/`.xapk` inspect/extract/install, live RAM/Heap/Net/Sensors/Battery, Quick Settings tile |
+| Resumable Transfer, Hotspot P2P & TV Slideshow | implemented & tested | `network/ResumableTransferEngine.kt`, `HotspotP2pHelper.kt`, `ui/components/TvSlideshowDialog.kt` | `.ovpart`/`.ovmeta` resume + SHA-256, `LocalOnlyHotspot` Wi-Fi QR, TV photo slideshow |
+| Offline QR/Barcode, Digital PDF Text, Widget & Shortcuts | implemented & tested | `tools/SmartOcrEngine.kt`, `widget/OmniVaultWidgetProvider.kt`, `res/xml/shortcuts.xml`, `FolderSyncManager.kt` | ZXing image decoder, literal/FlateDecode PDF text, home-screen widget, shortcuts, charging/Wi-Fi sync constraints |
+| Flagship UI & 5 Live Themes | implemented | `HomeScreen.kt`, `ToolsScreen.kt`, `StudioAndExtrasTab.kt`, `FilesScreen.kt`, `MoreScreen.kt`, `Theme.kt` | Hero gradient card, mini-player bar, Ocean Midnight & Cyber Emerald themes, Tabs 9 & 10 |
+| `V6SuperReleaseTest` | tested | `app/src/test/.../V6SuperReleaseTest.kt` | Verified 7/7 passing (**56/56 total** via `gradle testDebugUnitTest`) |
+
 ## Honest Deferred / External Items
-- **Audio background `MediaSession` service** (deferred from Phase 4)
+- **Raster photo/handwriting OCR** (digital PDF text + offline QR/barcode decoding are bundled; raster OCR requires optional ML Kit / Tesseract plugin)
 - **Google Drive / Dropbox / OneDrive OAuth sign-in** (adapter contracts ready; requires registered OAuth Client IDs)
-- **On-device ML Kit OCR** (intentionally unbundled to avoid ~15 MB + Play Services dependency)
 - **Production Play Upload Keystore** (must be generated locally outside Git; VM APK uses shared debug cert for seamless in-place updates)

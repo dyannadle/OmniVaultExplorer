@@ -88,6 +88,36 @@ private fun applyLightTokens(primary: Color = Color(0xFF0284C7), bg: Color = Col
     TextSecondary = Color(0xFF475569)
 }
 
+private fun applyOceanTokens() {
+    BgDeep = Color(0xFF040B1C)
+    SurfaceCard = Color(0xFF0B1633)
+    SurfaceElevated = Color(0xFF13244D)
+    BorderSubtle = Color(0xFF1E3A6E)
+    AccentCyan = Color(0xFF22D3EE)
+    AccentBlue = Color(0xFF38BDF8)
+    AccentGreen = Color(0xFF2DD4BF)
+    AccentAmber = Color(0xFFFCD34D)
+    AccentRose = Color(0xFFF472B6)
+    AccentViolet = Color(0xFF818CF8)
+    TextPrimary = Color(0xFFF0F9FF)
+    TextSecondary = Color(0xFF93C5FD)
+}
+
+private fun applyEmeraldTokens() {
+    BgDeep = Color(0xFF060E0C)
+    SurfaceCard = Color(0xFF0E1D18)
+    SurfaceElevated = Color(0xFF152B23)
+    BorderSubtle = Color(0xFF1F4235)
+    AccentCyan = Color(0xFF34D399)
+    AccentBlue = Color(0xFF10B981)
+    AccentGreen = Color(0xFF6EE7B7)
+    AccentAmber = Color(0xFFFBBF24)
+    AccentRose = Color(0xFFFB7185)
+    AccentViolet = Color(0xFFC084FC)
+    TextPrimary = Color(0xFFECFDF5)
+    TextSecondary = Color(0xFF86EFAC)
+}
+
 @Composable
 fun OmniVaultTheme(
     mode: AppThemeMode = AppThemeMode.SLATE,
@@ -124,6 +154,46 @@ fun OmniVaultTheme(
                 onPrimaryContainer = TextPrimary,
                 secondary = AccentGreen,
                 onSecondary = Color(0xFF000000),
+                background = BgDeep,
+                onBackground = TextPrimary,
+                surface = SurfaceCard,
+                onSurface = TextPrimary,
+                surfaceVariant = SurfaceElevated,
+                onSurfaceVariant = TextSecondary,
+                outline = BorderSubtle,
+                error = AccentRose,
+                onError = Color(0xFF2B0710)
+            )
+        }
+        AppThemeMode.OCEAN -> {
+            applyOceanTokens()
+            darkColorScheme(
+                primary = AccentCyan,
+                onPrimary = Color(0xFF04101D),
+                primaryContainer = Color(0xFF0E3A5F),
+                onPrimaryContainer = TextPrimary,
+                secondary = AccentGreen,
+                onSecondary = Color(0xFF041D1A),
+                background = BgDeep,
+                onBackground = TextPrimary,
+                surface = SurfaceCard,
+                onSurface = TextPrimary,
+                surfaceVariant = SurfaceElevated,
+                onSurfaceVariant = TextSecondary,
+                outline = BorderSubtle,
+                error = AccentRose,
+                onError = Color(0xFF2B0710)
+            )
+        }
+        AppThemeMode.EMERALD -> {
+            applyEmeraldTokens()
+            darkColorScheme(
+                primary = AccentCyan,
+                onPrimary = Color(0xFF03140E),
+                primaryContainer = Color(0xFF144030),
+                onPrimaryContainer = TextPrimary,
+                secondary = AccentAmber,
+                onSecondary = Color(0xFF1F1600),
                 background = BgDeep,
                 onBackground = TextPrimary,
                 surface = SurfaceCard,

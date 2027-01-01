@@ -284,6 +284,23 @@ fun VideoPlayerDialog(
     var prepared by remember { mutableStateOf(false) }
 
     val displayTitle = titleOverride ?: file?.name ?: urlOverride ?: "Video"
+    val subtitleCues = remember(file) {
+        if (file == null) emptyList()
+        else {
+            val subFile = com.omnivault.explorer.media.SubtitleParser.findCompanionSubtitle(file)
+            if (subFile != null && subFile.isFile) {
+                runCatching {
+                    com.omnivault.explorer.media.SubtitleParser.parse(subFile.readText())
+                }.getOrDefault(emptyList())
+            } else emptyList()
+        }
+    }
+    var subtitlesEnabled by remember { mutableStateOf(true) }
+    val activeCue = remember(positionMs, subtitleCues, subtitlesEnabled) {
+        if (subtitlesEnabled && subtitleCues.isNotEmpty()) {
+            com.omnivault.explorer.media.SubtitleParser.findCueAt(subtitleCues, positionMs.toLong())
+        } else null
+    }
 
     LaunchedEffect(isPlaying, prepared) {
         while (prepared) {
@@ -294,7 +311,7 @@ fun VideoPlayerDialog(
                     isPlaying = vv.isPlaying
                 }
             }
-            kotlinx.coroutines.delay(500)
+            kotlinx.coroutines.delay(300)
         }
     }
 
@@ -332,6 +349,32 @@ fun VideoPlayerDialog(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
+                    if (subtitleCues.isNotEmpty()) {
+                        IconButton(onClick = { subtitlesEnabled = !subtitlesEnabled }) {
+                            Icon(
+                                Icons.Default.ClosedCaption,
+                                "Toggle subtitles",
+                                tint = if (subtitlesEnabled) AccentCyan else TextSecondary
+                            )
+                        }
+                    }
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        IconButton(onClick = {
+                            val act = context as? android.app.Activity
+                            if (act != null) {
+                                runCatching {
+                                    val params = android.app.PictureInPictureParams.Builder()
+                                        .setAspectRatio(android.util.Rational(16, 9))
+                                        .build()
+                                    act.enterPictureInPictureMode(params)
+                                }.onFailure {
+                                    android.widget.Toast.makeText(context, "PiP unavailable: ${it.message}", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }) {
+                            Icon(Icons.Default.PictureInPictureAlt, "Picture-in-Picture", tint = AccentViolet)
+                        }
+                    }
                     IconButton(onClick = {
                         runCatching { videoViewRef?.pause() }
                         isPlaying = false
@@ -415,6 +458,22 @@ fun VideoPlayerDialog(
                         )
                         if (!prepared && errorMessage == null) {
                             CircularProgressIndicator(color = AccentCyan)
+                        }
+                        activeCue?.let { cue ->
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    cue.text,
+                                    color = androidx.compose.ui.graphics.Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 }

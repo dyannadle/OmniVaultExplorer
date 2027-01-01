@@ -71,6 +71,8 @@ fun ToolsScreen(
                 Tab(selected = selectedTab == 6, onClick = { selectedTab = 6 }, text = { Text("Utilities", fontSize = 12.sp) })
                 Tab(selected = selectedTab == 7, onClick = { selectedTab = 7 }, text = { Text("Network Hub", fontSize = 12.sp) })
                 Tab(selected = selectedTab == 8, onClick = { selectedTab = 8 }, text = { Text("AI & Auto", fontSize = 12.sp) })
+                Tab(selected = selectedTab == 9, onClick = { selectedTab = 9 }, text = { Text("Pro Monitor", fontSize = 12.sp) })
+                Tab(selected = selectedTab == 10, onClick = { selectedTab = 10 }, text = { Text("Studio", fontSize = 12.sp) })
             }
         }
 
@@ -84,6 +86,8 @@ fun ToolsScreen(
             6 -> com.omnivault.explorer.ui.components.UtilitiesPowerTab()
             7 -> com.omnivault.explorer.ui.components.NetworkHubTab()
             8 -> com.omnivault.explorer.ui.components.AiAutomationTab(onJumpToFolder = onJumpToFolder)
+            9 -> com.omnivault.explorer.ui.components.ProUtilityHubTab()
+            10 -> com.omnivault.explorer.ui.components.StudioAndExtrasTab(onJumpToFolder = onJumpToFolder)
         }
     }
 }
@@ -1034,6 +1038,22 @@ private fun AppPowerDialog(
                             }
                         ) { Text("Backup APK", fontSize = 12.sp) }
                     }
+                    OutlinedButton(
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                val res = SplitApkManager.extractInstalledApp(context, app.packageName)
+                                busy = false
+                                res.onSuccess { outFile ->
+                                    Toast.makeText(context, "Extracted ${outFile.name} to Download/OmniVault_APKs", Toast.LENGTH_LONG).show()
+                                }.onFailure { err ->
+                                    Toast.makeText(context, "Bundle extract failed: ${err.message}", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    ) { Text("Extract Full Bundle (.apk / Split .apks)", fontSize = 11.sp) }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1614,6 +1634,8 @@ private fun SyncAndThemeTab() {
     var syncDst by remember { mutableStateOf("$root/Download/OmniVault_Backup/Camera") }
     var syncHours by remember { mutableStateOf(12L) }
     var syncDeleteMissing by remember { mutableStateOf(false) }
+    var syncRequireCharging by remember { mutableStateOf(false) }
+    var syncRequireWifi by remember { mutableStateOf(true) }
     var syncingId by remember { mutableStateOf<String?>(null) }
     var integrityReport by remember { mutableStateOf<Pair<String, IntegrityReport>?>(null) }
     var restoreConfirm by remember { mutableStateOf<SyncProfile?>(null) }
@@ -1624,7 +1646,7 @@ private fun SyncAndThemeTab() {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            InfoCard("App Theme Switcher") {
+            InfoCard("App Theme Switcher (5 Live Themes)") {
                 Text("Switches all screens instantly:", fontSize = 11.sp, color = TextSecondary)
                 com.omnivault.explorer.core.AppThemeMode.entries.forEach { mode ->
                     val selected = themeMode == mode
@@ -1692,6 +1714,14 @@ private fun SyncAndThemeTab() {
                         Checkbox(checked = syncDeleteMissing, onCheckedChange = { syncDeleteMissing = it })
                         Text("Mirror mode (delete files removed from source)", fontSize = 11.sp, color = TextPrimary)
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = syncRequireCharging, onCheckedChange = { syncRequireCharging = it })
+                        Text("Only run while charging", fontSize = 11.sp, color = TextPrimary)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = syncRequireWifi, onCheckedChange = { syncRequireWifi = it })
+                        Text("Only run on Wi-Fi / unmetered network", fontSize = 11.sp, color = TextPrimary)
+                    }
                     Button(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
@@ -1702,7 +1732,9 @@ private fun SyncAndThemeTab() {
                                         sourcePath = syncSrc.trim(),
                                         destPath = syncDst.trim(),
                                         intervalHours = syncHours,
-                                        deleteMissing = syncDeleteMissing
+                                        deleteMissing = syncDeleteMissing,
+                                        requireCharging = syncRequireCharging,
+                                        requireWifiOnly = syncRequireWifi
                                     )
                                 )
                                 showAddSync = false
